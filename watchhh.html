@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ساعة الحاج: نسخة تجريبية</title>
+<meta name="claude:search" content="ساعة حج افتراضية تنطق الإرشاد بالعربية وتعرض مراحل المناسك ومسار الحاج على رسم تخطيطي متحرك. بيانات تجريبية والمحتوى مسودة.">
+<style>
+:root{--bg:#F6F3EC;--card:#fff;--ink:#191A18;--line:#d8cdb8;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#121311;--card:#232522;--ink:#F6F3EC;--line:#44463f;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#121311;--card:#232522;--ink:#F6F3EC;--line:#44463f;color-scheme:dark}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.8 system-ui,sans-serif}
+main{max-width:420px;margin:auto;padding:12px}
+button{font:inherit;min-height:48px;padding:6px 14px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);cursor:pointer}
+button[aria-pressed=true]{border-color:#B08A45;border-width:3px}
+.row{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:10px 0}
+#watch{background:#191A18;color:#F6F3EC;border:7px solid #B08A45;border-radius:56px;padding:20px 16px;text-align:center}
+#watch button{background:#232522;color:#F6F3EC;border-color:#555}
+#watch #ask{background:#5FB39C;color:#10201b;font-weight:600;width:100%}
+#watch #sos{background:#A43F36;border-radius:50%;width:70px;height:70px}
+svg{width:100%;direction:ltr}
+svg text{fill:#F6F3EC;font-size:11px;text-anchor:middle}
+#route{stroke:#5FB39C;stroke-width:3;fill:none;stroke-dasharray:1000;animation:draw 2s ease forwards}
+@keyframes draw{from{stroke-dashoffset:1000}to{stroke-dashoffset:0}}
+#me{transition:transform 1.2s ease}
+#ring{animation:pulse 1.4s infinite}
+@keyframes pulse{50%{opacity:.2}}
+#wave{display:flex;gap:4px;justify-content:center;height:22px;align-items:center}
+#wave i{width:4px;height:4px;background:#5FB39C;border-radius:2px}
+.talk #wave i{animation:wv .7s infinite alternate}
+.talk #wave i:nth-child(2n){animation-delay:.3s}
+@keyframes wv{to{height:22px}}
+#msg{background:var(--card);border-radius:12px;padding:12px;white-space:pre-line}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<div class="row" id="who"></div>
+<section id="watch">
+<div id="head"></div>
+<svg viewBox="0 0 340 150" role="img" aria-label="مسار الحاج التخطيطي" id="map"></svg>
+<strong id="title"></strong>
+<div id="wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+<button id="ask">ماذا أفعل الآن؟</button>
+<div class="row" id="acts"></div>
+<button id="sos" aria-label="طوارئ، اضغط ثلاث ثوان">SOS</button>
+</section>
+<p id="voice" aria-live="polite"></p>
+<div id="msg" aria-live="polite">اضغط «ماذا أفعل الآن؟»</div>
+<p><small>رسم تخطيطي وليس خريطة حقيقية، والبيانات تجريبية. محتوى المناسك مسودة لم يراجعها عالم بعد.</small></p>
+</main>
+<script>
+const ST={hotel:['فندق A',45,30],haram:['الحرم',45,110],jamarat:['الجمرات',125,40],mina:['منى',165,100],muzd:['مزدلفة',240,115],arafah:['عرفة',300,50]};
+const STEP={
+ihram0:[7,'hotel','الإحرام','اغتسل إن تيسر والبس ملابس الإحرام، ثم انو النسك وقل: لبيك اللهم لبيك.'],
+umrah:[7,'haram','العمرة','طف سبعة أشواط تبدأ من الحجر الأسود، وصل ركعتين، ثم اسع سبعة أشواط من الصفا إلى المروة، ثم احلق أو قصر.'],
+ihram:[8,'hotel','إحرام الحج','أحرم بالحج من مكانك وقل: لبيك حجًا.'],
+mina:[8,'mina','يوم التروية','توجه إلى منى وصل بها الظهر والعصر والمغرب والعشاء والفجر، مع قصر الرباعية دون جمع.'],
+arafah:[9,'arafah','الوقوف بعرفة','توجه إلى عرفة وتأكد أنك داخل حدودها. صل الظهر والعصر جمعًا وقصرًا، وأكثر من الدعاء، ولا تغادر قبل الغروب. هذا ركن الحج.'],
+muzd:[10,'muzd','مزدلفة','صل المغرب والعشاء جمعًا وبت بمزدلفة. وللضعفاء ومن معهم رخصة في الدفع بعد منتصف الليل.'],
+aqaba:[10,'jamarat','جمرة العقبة','ارم جمرة العقبة بسبع حصيات واحدة بعد واحدة مع التكبير.'],
+hady:[10,'mina','الهدي','اذبح الهدي أو تأكد من توكيلك فيه.'],
+halq:[10,'mina','الحلق أو التقصير','احلق أو قصر. والمرأة تقصر قدر أنملة.'],
+ifadah:[10,'haram','طواف الإفاضة','طف طواف الإفاضة وهو ركن، ثم اسع إن كان عليك سعي.'],
+t11:[11,'jamarat','رمي يوم الحادي عشر','بت بمنى، وبعد الزوال ارم الصغرى ثم الوسطى ثم العقبة، كل واحدة بسبع حصيات.'],
+t12:[12,'jamarat','رمي يوم الثاني عشر','بعد الزوال ارم الجمرات الثلاث بالترتيب. إن تعجلت فاخرج من منى قبل الغروب، وإلا فبت وارم يوم الثالث عشر.'],
+wada:[12,'haram','طواف الوداع','عند مغادرة مكة طف طواف الوداع. ولا يلزم الحائض والنفساء.']};
+const Q={
+miqat:['هل مررت بالميقات وأنت تنوي الحج أو العمرة ولم تحرم؟',[['نعم','alert'],['لا','intend']]],
+intend:['هل تنوي الحج الآن؟',[['نعم','nusuk'],['لا','none']]],
+nusuk:['ما نسكك؟',[['تمتع','tamattu'],['قران','qiran'],['إفراد','ifrad']]],
+alert:['تنبيه: تجاوزت الميقات بلا إحرام. لا تبدأ أي نسك وتواصل مع مرشدك الآن، فقد يلزمك الرجوع إلى الميقات أو فدية.',[['رجعت للميقات وأحرمت','back']]],
+none:['لا يلزمك إحرام ولا نسك الآن. إذا نويت الحج فاضغط.',[['نويت الحج','nusuk']]]};
+const ISSUES=[['شككت في عدد الأشواط','ابن على العدد الأقل المتيقن وأكمل.'],['أقيمت الصلاة وأنا أطوف','صل مع الجماعة ثم أكمل طوافك.'],['فعلت محظورًا','أخبر مرشدك، فالحكم يختلف بين العمد والنسيان ونوع المحظور.'],['تركت واجبًا','قد تلزمك فدية. راجع مرشدك.'],['لا أستطيع الرمي','لك التوكيل في الرمي عند العجز. راجع مرشدك.'],['حيض أو نفاس','تؤدين أعمال الحج كلها غير الطواف حتى تطهري. راجعي المرشدة.'],['فاتني الوقوف بعرفة','أمر عاجل. تواصل مع مرشدك فورًا.']];
+const P=[
+{n:'أحمد: متمتع أنهى العمرة',t:'tamattu',done:['ihram0','umrah'],day:7},
+{n:'محمود: لم يحرم ولم ينو',t:null,done:[],day:7,q:'miqat'},
+{n:'فاطمة: قارنة محرمة',t:'qiran',f:1,done:['ihram0'],day:7}];
+let p=P[0],u=0;
+const $=id=>document.getElementById(id);
+const steps=()=>Object.keys(STEP).filter(k=>p.t==='tamattu'?1:k!=='umrah'&&k!=='ihram'&&!(p.t==='ifrad'&&k==='hady'));
+const cur=()=>steps().find(k=>!p.done.includes(k));
+const has=k=>p.done.includes(k);
+function forbid(){
+ const all='قص الشعر والأظافر، والطيب، والصيد، وعقد النكاح، والجماع، '+(p.f?'والنقاب والقفازين.':'ولبس المخيط وتغطية الرأس.');
+ if(has('ifadah')&&has('halq'))return'';
+ if(has('halq'))return'حصل التحلل الأول، ويبقى منع الجماع. تفاصيله تختلف بين المذاهب فراجع مرشدك.';
+ const on=p.t==='tamattu'?has('ihram')||(has('ihram0')&&!has('umrah')):has('ihram0');
+ return on?'ممنوع عليك الآن: '+all:'أنت غير محرم الآن.';
+}
+function message(){
+ if(p.q)return Q[p.q][0];
+ const k=cur();
+ if(!k)return'أتممت أعمال الحج المسجلة. تقبل الله منك.';
+ const s=STEP[k],next=steps()[steps().indexOf(k)+1],here=ST[p.done.length?STEP[p.done.at(-1)][1]:'hotel'][0];
+ const now=s[0]>p.day?`لا شيء مطلوب اليوم. انتظر يوم ${s[0]} ذي الحجة وخطوتك: ${s[2]}.`:`المطلوب الآن: ${s[3]}`;
+ return[`أنت في ${here}. اليوم ${p.day} ذي الحجة.`,now,forbid(),next?`بعد ذلك: ${STEP[next][2]}.`:'',p.done.length?`أنجزت: ${p.done.map(d=>STEP[d][2]).join('، ')}.`:''].filter(Boolean).join('\n');
+}
+function say(text){
+ $('msg').textContent=text;
+ const y=window.speechSynthesis,w=$('watch');
+ const v=y&&y.getVoices().find(v=>v.lang.toLowerCase().startsWith('ar'));
+ if(y)y.cancel();
+ w.classList.remove('talk');
+ if(!v){$('voice').textContent='لا يوجد صوت عربي متاح على هذا الجهاز الآن. النص ظاهر بالأسفل.';return}
+ $('voice').textContent='الصوت: '+v.name;
+ const id=++u,parts=text.split(/(?<=[.؟\n])/).filter(x=>x.trim());
+ parts.forEach((t,i)=>{const a=new SpeechSynthesisUtterance(t);a.voice=v;a.lang=v.lang;a.rate=.9;
+  if(!i)a.onstart=()=>w.classList.add('talk');
+  if(i===parts.length-1)a.onend=()=>{if(id===u)w.classList.remove('talk')};
+  a.onerror=()=>{if(id===u)w.classList.remove('talk')};
+  y.speak(a)});
+}
+function btn(box,label,fn){const b=document.createElement('button');b.textContent=label;b.onclick=fn;box.append(b);return b}
+function draw(){
+ const k=p.q?null:cur(),at=ST[p.done.length?STEP[p.done.at(-1)][1]:'hotel'];
+ const path=['hotel',...(p.t?steps().map(s=>STEP[s][1]):[])].map((s,i)=>(i?'L':'M')+ST[s][1]+' '+ST[s][2]).join(' ');
+ const key=p.n+p.t;
+ if($('map').dataset.k!==key){$('map').dataset.k=key;
+  $('map').innerHTML=`<path id="route" d="${path}"/>`+Object.values(ST).map(s=>`<circle cx="${s[1]}" cy="${s[2]}" r="5" fill="#B08A45"/><text x="${s[1]}" y="${s[2]+22}">${s[0]}</text>`).join('')+'<circle id="ring" r="12" fill="none" stroke="#C47A2C" stroke-width="3"/><circle id="me" r="8" fill="#5FB39C" stroke="#fff" stroke-width="2"/>'}
+ $('me').style.transform=`translate(${at[1]}px,${at[2]}px)`;
+ const to=k?ST[STEP[k][1]]:at;$('ring').setAttribute('cx',to[1]);$('ring').setAttribute('cy',to[2]);
+ $('head').textContent=`${p.day} ذي الحجة، ${at[0]}`;
+ $('title').textContent=p.q?'أجب عن السؤال':k?STEP[k][2]:'اكتمل';
+ $('who').innerHTML='';P.forEach(x=>btn($('who'),x.n,()=>{p=x;draw();say(message())}).setAttribute('aria-pressed',x===p));
+ const a=$('acts');a.innerHTML='';
+ if(p.q){Q[p.q][1].forEach(([l,v])=>btn(a,l,()=>answer(v)));return}
+ if(k&&STEP[k][0]>p.day)btn(a,'اليوم التالي',()=>{p.day++;draw();say(message())});
+ else if(k){btn(a,'تم',()=>{p.done.push(k);draw();say(message())});btn(a,'لست متأكدًا',()=>say('لن أسجل الخطوة. راجع مرشدك للتأكد قبل المتابعة.'))}
+ btn(a,'مسائل ومساعدة',()=>{a.innerHTML='';ISSUES.forEach(([l,t])=>btn(a,l,()=>say(t)));btn(a,'رجوع',draw)});
+}
+function answer(v){
+ if(v==='back'){p.done=['ihram0'];p.back=1;p.q='nusuk'}
+ else if(Q[v])p.q=v;
+ else{p.t=v;p.q=null;if(v==='tamattu'&&!p.back)p.done=[];if(v!=='tamattu'&&!p.done.length)p.day=7}
+ draw();say(message());
+}
+$('ask').onclick=()=>say(message());
+let h;const s=$('sos');
+const start=()=>{if(h)return;s.textContent='استمر';h=setTimeout(()=>{s.textContent='أُرسل';say('تم إرسال نداء طوارئ تجريبي. ابق في مكانك.')},3000)};
+const end=()=>{clearTimeout(h);h=0;s.textContent='SOS'};
+s.onpointerdown=start;s.onpointerup=s.onpointerleave=s.onpointercancel=s.onblur=end;
+s.onkeydown=e=>{if(e.key===' '||e.key==='Enter')start()};s.onkeyup=end;
+if(window.speechSynthesis)speechSynthesis.getVoices();
+draw();
+</script>
+</body>
+</html>

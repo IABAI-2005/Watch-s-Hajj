@@ -6,6 +6,7 @@ import 'maplibre-gl/dist/maplibre-gl.css';
 import { MapPin } from 'lucide-react';
 import { apiFetch } from '../api/client.ts';
 import type { WatchItem } from './LifecycleTable.tsx';
+import type { LatLon } from '@spw/watch-core';
 
 interface MapStatus {
   installed: boolean;
@@ -21,7 +22,7 @@ interface MapStatus {
 
 let pmtilesProtocolRegistered = false;
 
-export function OfflineMapView({ watches }: { watches: WatchItem[] }) {
+export function OfflineMapView({ watches, route = [] }: { watches: WatchItem[]; route?: LatLon[] }) {
   const { t } = useTranslation();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
@@ -74,36 +75,77 @@ export function OfflineMapView({ watches }: { watches: WatchItem[] }) {
     };
   }, [status]);
 
-  // Overlay synthetic watch locations as dynamic GeoJSON source (separate from base archive)
+  // Overlay synthetic watch locations and the assigned watch's stored route. Wait for
+  // the style load event so the first location is not silently lost during map startup.
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !map.isStyleLoaded()) return;
-    const features = watches
-      .filter((w) => w.last_lat != null && w.last_lon != null)
-      .map((w) => ({
-        type: 'Feature' as const,
-        properties: { id: w.id, status: w.pool_status },
-        geometry: { type: 'Point' as const, coordinates: [w.last_lon!, w.last_lat!] }
-      }));
-    const data = { type: 'FeatureCollection' as const, features };
-    const existing = map.getSource('spw-watches') as maplibregl.GeoJSONSource | undefined;
-    if (existing) {
-      existing.setData(data);
-    } else {
-      map.addSource('spw-watches', { type: 'geojson', data });
-      map.addLayer({
-        id: 'spw-watches-layer',
-        type: 'circle',
-        source: 'spw-watches',
-        paint: {
-          'circle-radius': 6,
-          'circle-color': '#047857',
-          'circle-stroke-width': 2,
-          'circle-stroke-color': '#ffffff'
-        }
-      });
-    }
-  }, [watches]);
+    if (!map) return;
+    let cancelled = false;
+    let animationFrame: number | null = null;
+    const updateOverlays = () => {
+      if (cancelled || !map.isStyleLoaded()) return;
+      const features = watches
+        .filter((w) => w.last_lat != null && w.last_lon != null)
+        .map((w) => ({
+          type: 'Feature' as const,
+          properties: { id: w.id, status: w.pool_status },
+          geometry: { type: 'Point' as const, coordinates: [w.last_lon!, w.last_lat!] }
+        }));
+      const data = { type: 'FeatureCollection' as const, features };
+      const existing = map.getSource('spw-watches') as maplibregl.GeoJSONSource | undefined;
+      if (existing) existing.setData(data);
+      else {
+        map.addSource('spw-watches', { type: 'geojson', data });
+        map.addLayer({
+          id: 'spw-watches-layer',
+          type: 'circle',
+          source: 'spw-watches',
+          paint: {
+            'circle-radius': 7,
+            'circle-color': '#0f5145',
+            'circle-stroke-width': 2,
+            'circle-stroke-color': '#ffffff'
+          }
+        });
+      }
+
+      const routeFeatures = route.length >= 2
+        ? [{
+            type: 'Feature' as const,
+            properties: {},
+            geometry: { type: 'LineString' as const, coordinates: route.map((point) => [point.lon, point.lat]) }
+          }]
+        : [];
+      const routeData = { type: 'FeatureCollection' as const, features: routeFeatures };
+      const routeSource = map.getSource('spw-active-route') as maplibregl.GeoJSONSource | undefined;
+      if (routeSource) routeSource.setData(routeData);
+      else {
+        map.addSource('spw-active-route', { type: 'geojson', data: routeData });
+        map.addLayer({
+          id: 'spw-active-route-line',
+          type: 'line',
+          source: 'spw-active-route',
+          paint: { 'line-color': '#0f5145', 'line-width': 4, 'line-opacity': 0.92 }
+        });
+      }
+      if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches && animationFrame === null) {
+        const pulseLocation = (timestamp: number) => {
+          if (cancelled || !map.getLayer('spw-watches-layer')) return;
+          const pulse = (Math.sin(timestamp / 520) + 1) / 2;
+          map.setPaintProperty('spw-watches-layer', 'circle-radius', 6 + pulse * 2);
+          animationFrame = window.requestAnimationFrame(pulseLocation);
+        };
+        animationFrame = window.requestAnimationFrame(pulseLocation);
+      }
+    };
+    if (map.isStyleLoaded()) updateOverlays();
+    else map.once('load', updateOverlays);
+    return () => {
+      cancelled = true;
+      map.off('load', updateOverlays);
+      if (animationFrame !== null) window.cancelAnimationFrame(animationFrame);
+    };
+  }, [watches, route]);
 
   if (!status) {
     return <div className="rounded-xl border border-slate-200 bg-white p-4 text-xs text-slate-500">{t('common.loading')}</div>;
@@ -129,7 +171,7 @@ export function OfflineMapView({ watches }: { watches: WatchItem[] }) {
 
   return (
     <div className="relative overflow-hidden rounded-xl border border-slate-200 bg-white">
-      <div ref={containerRef} data-testid="offline-map-canvas" className="h-80 w-full" />
+      <div ref={containerRef} data-testid="offline-map-canvas" data-route-waypoints={route.length} className="h-80 w-full" />
       {outsideBounds && (
         <div className="absolute start-3 top-3 rounded bg-amber-600 px-2.5 py-1 text-xs font-semibold text-white">
           {t('map.outsideCoverage')}

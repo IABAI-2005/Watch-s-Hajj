@@ -9,6 +9,10 @@ export interface AppConfig {
   mapDataDir: string;
   jwtSecret: string;
   fieldEncKey: Buffer;
+  /** Optional server-only Gemini API key for the bounded guidance assistant. Never sent to the browser. */
+  geminiApiKey?: string | null;
+  /** Optional Gemini model name (defaults to a currently available Flash-Lite model). */
+  geminiModel?: string;
 }
 
 function loadDotEnvIfPresent(rootDir: string): void {
@@ -51,6 +55,10 @@ export function loadConfig(repoRoot?: string): AppConfig {
   const mapDirRaw = process.env.MAP_DATA_DIR || 'data/map';
   const mapDataDir = path.isAbsolute(mapDirRaw) ? mapDirRaw : path.resolve(root, mapDirRaw);
 
+  const rawGeminiKey = process.env.GEMINI_API_KEY?.trim();
+  const geminiApiKey =
+    rawGeminiKey && !rawGeminiKey.startsWith('REPLACE_WITH_') ? rawGeminiKey : null;
+
   return {
     port: Number(process.env.PORT || 3000),
     host: process.env.HOST || '127.0.0.1',
@@ -58,6 +66,8 @@ export function loadConfig(repoRoot?: string): AppConfig {
     dbPath,
     mapDataDir,
     jwtSecret,
-    fieldEncKey
+    fieldEncKey,
+    geminiApiKey,
+    geminiModel: process.env.GEMINI_MODEL?.trim() || 'gemini-3.5-flash-lite'
   };
 }

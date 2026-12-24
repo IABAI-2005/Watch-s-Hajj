@@ -24,6 +24,7 @@ import { registerPilgrimRoutes } from './routes/pilgrim.routes.ts';
 import { registerMapRoutes } from './routes/map.routes.ts';
 import { registerAdminRoutes } from './routes/admin.routes.ts';
 import { registerSimulationRoutes } from './routes/simulation.routes.ts';
+import { registerAssistantRoutes } from './routes/assistant.routes.ts';
 import { registerRitualRoutes } from './routes/ritual.routes.ts';
 import { registerProvisioningRoutes } from './routes/provisioning.routes.ts';
 import { registerJourneyRoutes } from './routes/journey.routes.ts';
@@ -191,6 +192,7 @@ export async function buildApp(
     registerMapRoutes(app, ctx);
     registerAdminRoutes(app, ctx, pdplService, reportService);
     registerSimulationRoutes(app, ctx, simulationService);
+    registerAssistantRoutes(app, ctx);
     registerRitualRoutes(app, ctx);
     registerProvisioningRoutes(app, ctx);
     registerJourneyRoutes(app, ctx, commandService);

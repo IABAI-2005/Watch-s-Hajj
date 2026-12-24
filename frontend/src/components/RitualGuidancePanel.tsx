@@ -22,6 +22,8 @@ export interface RitualGuidancePanelProps {
   onConfirmStep: (stageId: string, choice: ConfirmationChoice) => void;
   onReverseLastConfirmation: () => void;
   onRequestGuideReferral: (reason: string) => void;
+  onSpeakCurrentStage: () => void;
+  guidanceText: string;
   reversalBlockedMessage?: string | null;
 }
 
@@ -38,6 +40,8 @@ export function RitualGuidancePanel({
   onConfirmStep,
   onReverseLastConfirmation,
   onRequestGuideReferral,
+  onSpeakCurrentStage,
+  guidanceText,
   reversalBlockedMessage
 }: RitualGuidancePanelProps): React.ReactElement {
   const { t, i18n } = useTranslation();
@@ -121,6 +125,13 @@ export function RitualGuidancePanel({
                 {t('ritual.status.uncertain')}
               </span>
             )}
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-950">
+            <p className="min-w-56 flex-1 leading-relaxed">{guidanceText}</p>
+            <button type="button" data-testid="ritual-speak-guidance" onClick={onSpeakCurrentStage} className="inline-flex min-h-10 items-center gap-2 rounded-md border border-amber-300 bg-white px-3 font-semibold hover:bg-amber-100">
+              {isAr ? 'اسمع إرشاد الخطوة' : 'Play step guidance'}
+            </button>
           </div>
 
           {/* Explicit Confirmation Buttons (D-045) */}

@@ -1,23 +1,40 @@
 @import "tailwindcss";
 @import "./styles/fonts.css";
+@import "./styles/watch.css";
 
 :root {
   color-scheme: light;
-  font-family: "Inter", "Noto Sans Arabic", system-ui, -apple-system, sans-serif;
+  font-family: "IBM Plex Sans Arabic", "Inter", "Noto Sans Arabic", system-ui, -apple-system, sans-serif;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
-  --canvas: #f3f4ef;
-  --surface: #ffffff;
-  --ink: #182521;
-  --muted: #65736d;
-  --line: #dce3dd;
-  --route: #176b50;
-  --route-soft: #e4f1ea;
-  --attention: #a65c14;
-  --attention-soft: #fff2d9;
-  --critical: #b43d3a;
-  --info: #316b94;
+  /* Stitch reference palette — warm marble, haram green, ceremonial gold.
+     Softened for long reading sessions: warm paper instead of stark white. */
+  --canvas: #f3efe5;
+  --surface: #fdfbf6;
+  --surface-soft: #ebe5d7;
+  --ink: #1d1f1b;
+  --muted: #625c50;
+  --line: #dcd2c0;
+  --line-strong: #c4b69c;
+  --route: #0f5145;
+  --route-deep: #0d3a31;
+  --route-soft: #e1ece6;
+  --gold: #a9803d;
+  --gold-deep: #7a5b26;
+  --gold-soft: #f0e5cf;
+  --sandstone: #e4d9c5;
+  --attention: #8d5217;
+  --attention-soft: #f8ebd6;
+  --critical: #993b33;
+  --info: #365f78;
+  --shadow-sm: 0 1px 2px rgba(37, 31, 18, 0.05);
+  --shadow-md: 0 1px 0 rgba(255, 255, 255, 0.65) inset, 0 22px 44px -32px rgba(49, 39, 17, 0.34);
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --dur-fast: 140ms;
+  --dur-med: 200ms;
+  --dur-slow: 320ms;
 }
 
 html,
@@ -28,11 +45,17 @@ body,
 }
 
 body {
-  background: var(--canvas);
+  background:
+    radial-gradient(1100px 620px at 90% -8%, color-mix(in srgb, var(--gold) 11%, transparent), transparent 62%),
+    radial-gradient(980px 580px at -8% 10%, color-mix(in srgb, var(--route) 8%, transparent), transparent 58%),
+    var(--canvas);
+  background-attachment: fixed;
   color: var(--ink);
-  font-family: "Inter", "Noto Sans Arabic", system-ui, -apple-system, sans-serif;
+  font-family: "IBM Plex Sans Arabic", "Inter", "Noto Sans Arabic", system-ui, -apple-system, sans-serif;
   font-size: 14px;
-  line-height: 1.55;
+  line-height: 1.65;
+  -webkit-font-smoothing: antialiased;
+  transition: background-color 240ms var(--ease-out), color 240ms var(--ease-out);
 }
 
 [dir="rtl"] body,
@@ -40,16 +63,16 @@ body {
 [dir="rtl"] input,
 [dir="rtl"] select,
 [dir="rtl"] textarea {
-  font-family: "Noto Sans Arabic", "Inter", system-ui, -apple-system, sans-serif;
+  font-family: "IBM Plex Sans Arabic", "Noto Sans Arabic", "Inter", system-ui, -apple-system, sans-serif;
 }
 
 ::selection {
   color: #10251d;
-  background: #c8e4d4;
+  background: #e7d3ac;
 }
 
 :where(button, input, select, textarea, a):focus-visible {
-  outline: 3px solid #39805f;
+  outline: 3px solid #b08a45;
   outline-offset: 2px;
 }
 
@@ -213,9 +236,10 @@ button {
   justify-content: space-between;
   gap: 16px;
   padding: 10px 26px;
-  border-bottom: 1px solid var(--line);
-  background: rgb(255 255 255 / 96%);
-  backdrop-filter: blur(8px);
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 82%, transparent);
+  background: color-mix(in srgb, var(--surface) 84%, transparent);
+  backdrop-filter: blur(14px) saturate(1.08);
+  transition: background-color 220ms var(--ease-out), border-color 220ms var(--ease-out);
 }
 
 .topbar-context,
@@ -329,7 +353,7 @@ button {
 }
 
 .app-content h3 {
-  color: #263730;
+  color: var(--ink);
   line-height: 1.45;
 }
 
@@ -445,7 +469,7 @@ button {
   flex-direction: column;
   justify-content: center;
   padding: clamp(22px, 4.5vw, 64px);
-  background: #fff;
+  background: var(--surface);
 }
 .login-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
 .login-panel h2 { margin: 0 0 5px; font-size: 23px; letter-spacing: -0.03em; }
@@ -667,7 +691,8 @@ button {
     z-index: 20;
     padding: 7px max(10px, env(safe-area-inset-right)) calc(7px + env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
     border-top: 1px solid var(--line);
-    background: rgb(255 255 255 / 98%);
+    background: color-mix(in srgb, var(--surface) 94%, transparent);
+    backdrop-filter: blur(14px);
   }
   .mobile-nav-list { display: flex; justify-content: center; gap: 7px; }
   .mobile-nav-list .nav-link { min-height: 48px; flex: 1; justify-content: center; gap: 6px; padding: 0 8px; font-size: 12px; }
@@ -695,17 +720,27 @@ button {
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --canvas: #121b17;
-  --surface: #1b2822;
-  --ink: #eef3ee;
-  --muted: #adbbb2;
-  --line: #36483d;
-  --route: #62c79b;
-  --route-soft: #203d2e;
-  --attention: #e2aa5b;
-  --attention-soft: #42351f;
-  --critical: #e2776e;
-  --info: #79acd1;
+  /* Warm charcoal rather than green-black: lower glare, softer text, calm gold accents. */
+  --canvas: #121310;
+  --surface: #1a1c17;
+  --surface-soft: #24261f;
+  --ink: #eae4d6;
+  --muted: #a8a290;
+  --line: #34362d;
+  --line-strong: #4b4d40;
+  --route: #7cc4aa;
+  --route-deep: #0f4a40;
+  --route-soft: #1a332c;
+  --gold: #d0a964;
+  --gold-deep: #e4c484;
+  --gold-soft: #352d1e;
+  --sandstone: #2c2d25;
+  --attention: #dfa85b;
+  --attention-soft: #372c1b;
+  --critical: #de7d74;
+  --info: #8db3c7;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-md: 0 1px 0 rgba(255, 246, 224, 0.04) inset, 0 24px 48px -32px rgba(0, 0, 0, 0.72);
 }
 
 .app-shell { display: block; }
@@ -929,56 +964,31 @@ button {
 @keyframes role-preview-enter { from { opacity: .35; transform: translateY(7px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes role-image-arrive { from { transform: scale(1.04); filter: saturate(.65); } to { transform: scale(1); filter: saturate(1); } }
 @keyframes role-pulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--route) 32%, transparent); } 80%, 100% { box-shadow: 0 0 0 10px transparent; } }
-.watch-device-shell {
-  position: relative;
-  max-width: 440px;
-  margin-inline: auto;
-  padding: 12px;
-  border: 1px solid #34453d;
-  border-radius: 3rem;
-  background: linear-gradient(145deg, #d7ddd6, #717b73 36%, #e8ece7 60%, #727d75);
-  box-shadow: 0 28px 60px rgba(20, 33, 27, .25), inset 0 0 0 2px rgba(255,255,255,.45);
-}
-.watch-device-shell::before,
-.watch-device-shell::after {
-  position: absolute;
-  z-index: -1;
-  inset-inline: 28%;
-  height: 34px;
-  border: 1px solid #89958c;
-  background: repeating-linear-gradient(90deg, #9da69f 0 4px, #838f86 4px 7px);
-  content: "";
-}
-.watch-device-shell::before { top: -24px; border-radius: 18px 18px 4px 4px; }
-.watch-device-shell::after { bottom: -24px; border-radius: 4px 4px 18px 18px; }
-.watch-device-screen { border-radius: 2.4rem !important; padding: 24px !important; box-shadow: inset 0 0 0 1px rgba(255,255,255,.12); }
-.watch-workspace { padding-block: 4px 20px; }
-.watch-workspace > :first-child { margin-bottom: 24px; }
 :root[data-theme="dark"] .login-story {
-  background-image: linear-gradient(135deg, rgba(18, 30, 24, .54), rgba(18, 30, 24, .43)), var(--role-story-image, url('/images/kaaba-2024.jpg'));
+  background-image: linear-gradient(135deg, rgba(14, 18, 15, .58), rgba(14, 18, 15, .46)), var(--role-story-image, url('/images/kaaba-2024.jpg'));
 }
-:root[data-theme="dark"] .login-story-content { background: rgba(24, 37, 30, .88); border-color: rgba(255, 255, 255, .12); border-inline-start-color: #67c9a0; }
+:root[data-theme="dark"] .login-story-content { background: rgba(26, 31, 27, .9); border-color: rgba(211, 173, 99, .22); border-inline-start-color: #d3ad63; }
 :root[data-theme="dark"] .login-story-header,
-:root[data-theme="dark"] .login-demo-note { background: rgba(24, 37, 30, .82); }
-:root[data-theme="dark"] .login-story-content h1 { color: #eaf5ed; }
-:root[data-theme="dark"] .login-story-content p { color: #d1e0d5; }
-:root[data-theme="dark"] .journey-route-line { stroke: rgba(117, 211, 167, .86); }
-:root[data-theme="dark"] .demo-role-preview { background: #1b2822; }
-:root[data-theme="dark"] .journey-stop { fill: #75d3a7; }
+:root[data-theme="dark"] .login-demo-note { background: rgba(26, 31, 27, .84); }
+:root[data-theme="dark"] .login-story-content h1 { color: #f1ede2; }
+:root[data-theme="dark"] .login-story-content p { color: #d6d0c2; }
+:root[data-theme="dark"] .journey-route-line { stroke: rgba(211, 173, 99, .88); }
+:root[data-theme="dark"] .demo-role-preview { background: var(--surface); }
+:root[data-theme="dark"] .journey-stop { fill: #d3ad63; }
 :root[data-theme="dark"] .demo-account-disclosure { background: var(--surface); }
-:root[data-theme="dark"] .demo-account { background: #17221d; color: var(--ink); }
+:root[data-theme="dark"] .demo-account { background: #202621; color: var(--ink); }
 :root[data-theme="dark"] .demo-account:hover,
-:root[data-theme="dark"] .demo-account.is-selected { background: #203d2e; }
+:root[data-theme="dark"] .demo-account.is-selected { background: #33473c; }
 :root[data-theme="dark"] .login-story-content p,
-:root[data-theme="dark"] .login-demo-note { color: #d2ded5; }
+:root[data-theme="dark"] .login-demo-note { color: #d6d0c2; }
 .app-content {
   width: min(100%, 1600px);
   margin-inline: auto;
   padding: 34px clamp(18px, 4vw, 64px) 56px;
-  animation: page-arrive 220ms var(--ease-out) both;
+  animation: page-arrive 280ms var(--ease-out) backwards;
 }
 @keyframes page-arrive {
-  from { opacity: 0; transform: translateY(5px); }
+  from { opacity: 0; transform: translateY(7px); }
   to { opacity: 1; transform: translateY(0); }
 }
 .theme-toggle {
@@ -1011,8 +1021,6 @@ button {
   .app-content { padding: 22px 14px 32px; }
   .sim-clock-bar { width: 100%; max-width: none; }
   .app-mobile-nav { display: none; }
-  .watch-device-shell { max-width: 390px; padding: 9px; }
-  .watch-device-screen { padding: 19px !important; }
   .login-journey-motif { bottom: 2%; width: 92%; opacity: .75; }
   .login-story-content { padding: 17px; }
   .demo-account-list { grid-template-columns: 1fr; max-height: 210px; }
@@ -1046,14 +1054,21 @@ button {
 :root[data-theme="dark"] .app-content .border-slate-200,
 :root[data-theme="dark"] .app-content .border-slate-300 { border-color: var(--line) !important; }
 :root[data-theme="dark"] .app-content .bg-slate-50,
-:root[data-theme="dark"] .app-content .bg-slate-100 { background-color: #202f28 !important; }
+:root[data-theme="dark"] .app-content .bg-slate-100 { background-color: var(--surface-soft) !important; }
 :root[data-theme="dark"] .app-content :where(input, select, textarea),
-:root[data-theme="dark"] .login-panel :where(input, select, textarea) { background: #17221d; color: var(--ink); border-color: var(--line); }
+:root[data-theme="dark"] .login-panel :where(input, select, textarea) { background: var(--surface-soft); color: var(--ink); border-color: var(--line); }
 :root[data-theme="dark"] .role-chip,
 :root[data-theme="dark"] .account-chip,
 :root[data-theme="dark"] .logout-button,
 :root[data-theme="dark"] .sim-clock-bar,
-:root[data-theme="dark"] .theme-toggle { background: #1b2822; color: var(--ink); border-color: var(--line); }
+:root[data-theme="dark"] .theme-toggle { background: var(--surface); color: var(--ink); border-color: var(--line); }
+:root[data-theme="dark"] .app-topbar { background: color-mix(in srgb, var(--surface) 94%, transparent); border-bottom-color: var(--line); }
+:root[data-theme="dark"] .sim-clock-label,
+:root[data-theme="dark"] .sim-clock-time,
+:root[data-theme="dark"] .clock-control-button { color: var(--muted); }
+:root[data-theme="dark"] .clock-control-button { background: var(--surface-soft); border-color: var(--line); }
+:root[data-theme="dark"] .clock-control-button:hover { background: var(--surface); }
+:root[data-theme="dark"] .clock-control-button.is-selected { background: var(--route); border-color: var(--route); color: #0d1b16; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {

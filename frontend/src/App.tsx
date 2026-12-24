@@ -210,7 +210,7 @@ export function App() {
 
         {demoResetError && <div className="demo-reset-error" role="alert">{t('app.resetError')}</div>}
 
-        <main className="app-content">
+        <main key={route} className="app-content">
           <Suspense fallback={<div className="page-loading" aria-live="polite">{t('common.loading')}</div>}>
             {route === '/watch' && canSim && <VirtualWatchPage clock={clock} resetSignal={resetSignal} />}
             {route === '/simulator' && canSim && <SimulatorPage />}

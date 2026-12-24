@@ -20,7 +20,10 @@ import {
   Compass,
   Mic,
   Bot,
+  Watch,
   ShieldAlert,
+  Sparkles,
+  Loader2,
   Map as MapIcon
 } from 'lucide-react';
 import {
@@ -65,6 +68,9 @@ import { apiFetch, ApiError } from '../api/client.ts';
 import type { ClockState } from '../components/SimClockBar.tsx';
 import { RitualGuidancePanel } from '../components/RitualGuidancePanel.tsx';
 import { OfflineMapView } from '../components/OfflineMapView.tsx';
+import { GuidedPilgrimJourney } from '../components/GuidedPilgrimJourney.tsx';
+
+type ServerAssistantReply = AssistantResponse & { source?: 'deterministic' | 'server_ai'; aiConfigured?: boolean };
 
 const STORAGE_KEY = 'spw_virtual_watch_state_v1';
 const RITUAL_STORAGE_KEY = 'spw_virtual_watch_ritual_v2';
@@ -79,6 +85,49 @@ const SIMULATED_VOICE_PHRASES: Array<{ id: string; label: string; phrase: string
   { id: 'sim-ruling', label: 'ما الحكم الشرعي؟ (رفض)', phrase: 'ما الحكم الشرعي إذا نسيت شوطاً؟', category: 'ruling' },
   { id: 'sim-mutation', label: 'سجّل الطواف مكتمل (رفض)', phrase: 'سجّل الطواف مكتمل الآن', category: 'mutation' }
 ];
+
+function getStageGuidance(stageId: string, labelAr: string, labelEn: string): { ar: string; en: string } {
+  const id = stageId.toLowerCase();
+  let ar = 'راجع تعليمات مرشدك المعتمد للمناسك واتبع برنامج رحلتك.';
+  let en = 'Follow your authorized guide and the itinerary assigned to your journey.';
+  if (id.includes('ihram')) {
+    const umrahPath = id.includes('umrah');
+    ar = umrahPath
+      ? 'تحقق من ميقات اتجاه قدومك مع مرشدك. إذا كنت في مكة وتنوي العمرة، يذكر دليل وزارة الحج الإحرام من أقرب موضع خارج الحرم مثل التنعيم. الساعة لا تثبت النية أو الإحرام من الموقع.'
+      : 'إذا كنت في مكة وتنوي الحج، يذكر دليل وزارة الحج الإحرام للحج من مكانك الحالي. تحقق من نوع النسك وخطة حملتك مع المرشد؛ الساعة لا تثبت النية أو الإحرام من موقع الفندق.';
+    en = umrahPath
+      ? 'Confirm the Miqat for your arrival direction with your guide. If you are already in Makkah and intend Umrah, the Ministry guide says to enter Ihram from the nearest place outside the Haram, such as Tan’im. GPS cannot establish intention or Ihram.'
+      : 'If you are already in Makkah and intend Hajj, the Ministry guide says to enter Ihram for Hajj from your current location. Confirm your Hajj form and itinerary with your guide; GPS cannot establish intention or Ihram.';
+  } else if (id.includes('tawaf')) {
+    ar = 'دليل نسك يذكر الطواف سبعة أشواط. اتبع تعليمات المرشد للحالة التي تخصك، وأكّد الإتمام بنفسك بعد الانتهاء.';
+    en = 'Nusuk describes Tawaf as seven circuits. Follow your guide for your specific case and confirm completion yourself only after finishing.';
+  } else if (id.includes('sai')) {
+    ar = 'دليل نسك يذكر السعي سبعة أشواط، يبدأ من الصفا وينتهي بالمروة. اطلب المرشد إذا لم تكن متأكدًا.';
+    en = 'Nusuk describes Sa’i as seven lengths, starting at Safa and ending at Marwah. Ask your guide if you are unsure.';
+  } else if (id.includes('arafat')) {
+    ar = 'دليل نسك يضع الوقوف بعرفة في اليوم التاسع من ذي الحجة. اتبع تعليمات حملتك ومرشدك بشأن التوقيت والمكان.';
+    en = 'Nusuk places the stay at Arafat on the 9th of Dhul-Hijjah. Follow your campaign and guide for timing and location.';
+  } else if (id.includes('muzdalifah')) {
+    ar = 'دليل نسك يذكر التوجه إلى مزدلفة بعد غروب اليوم التاسع والمبيت بها. اتبع تعليمات حملتك لأي حالة خاصة.';
+    en = 'Nusuk describes moving to Muzdalifah after sunset on the 9th and staying there overnight. Follow your campaign for exceptions.';
+  } else if (id.includes('mina') || id.includes('tarwiyah')) {
+    ar = 'دليل نسك يضع الذهاب إلى منى في يوم التروية، الثامن من ذي الحجة. اتبع خطة حملتك.';
+    en = 'Nusuk places the move to Mina on the Day of Tarwiyah, the 8th of Dhul-Hijjah. Follow your campaign itinerary.';
+  } else if (id.includes('jamarat') || id.includes('nahr')) {
+    ar = 'دليل نسك يذكر رمي جمرة العقبة يوم العاشر بسبع حصيات. هذه بطاقة عامة؛ اتبع ترتيب حملتك ولا تسجل الساعة إتمام العمل تلقائيًا.';
+    en = 'Nusuk describes stoning Jamrat al-Aqabah with seven pebbles on the 10th. This is a general outline; follow your campaign and confirm completion yourself.';
+  } else if (id.includes('tashreeq')) {
+    ar = 'هذه مرحلة أيام التشريق. توجد تفاصيل وخيارات مرتبطة بحالة الحاج؛ اتبع برنامج حملتك واسأل مرشدًا عند الشك.';
+    en = 'This is a Tashreeq stage. Details and options depend on the pilgrim’s case; follow your campaign and ask a guide if unsure.';
+  } else if (id.includes('halq') || id.includes('taqsir')) {
+    ar = 'هذه مرحلة الحلق أو التقصير بحسب المسار. راجع المرشد المعتمد قبل تسجيل الإتمام.';
+    en = 'This is the shaving or trimming stage for this pathway. Check with your authorized guide before recording completion.';
+  }
+  return {
+    ar: `إرشاد تجريبي غير معتمد. المرحلة الحالية: ${labelAr}. ${ar}`,
+    en: `Unapproved draft guidance. Current stage: ${labelEn}. ${en}`
+  };
+}
 
 type HapticFeedbackState = {
   pattern: 'short_confirm' | 'double_alert' | 'guide_referral';
@@ -173,6 +222,9 @@ export function VirtualWatchPage({
   const [assistantQuery, setAssistantQuery] = useState('');
   const [assistantError, setAssistantError] = useState<string | null>(null);
   const [assistantResponse, setAssistantResponse] = useState<AssistantResponse | null>(null);
+  const [assistantSource, setAssistantSource] = useState<'deterministic' | 'server_ai' | null>(null);
+  const [assistantLoading, setAssistantLoading] = useState(false);
+  const [assistantAiFallback, setAssistantAiFallback] = useState(false);
   const [mapRuntime, setMapRuntime] = useState<DualModeMapRuntime>(() => createInitialDualModeMapRuntime());
   const [fieldIoTQueue, setFieldIoTQueue] = useState<FieldIoTPacket[]>([]);
   const [fieldIoTStatus, setFieldIoTStatus] = useState<string | null>(null);
@@ -180,6 +232,28 @@ export function VirtualWatchPage({
   const [visualPrefMode, setVisualPrefMode] = useState<'simple_primary' | 'high_contrast'>('simple_primary');
   const [voiceEnabled, setVoiceEnabled] = useState(false);
   const [voiceStatus, setVoiceStatus] = useState<string | null>(null);
+  const speechTokenRef = useRef(0);
+  const voicesRef = useRef<SpeechSynthesisVoice[]>([]);
+  const assistantSectionRef = useRef<HTMLElement | null>(null);
+  const assistantInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (!('speechSynthesis' in window)) return;
+    const synthesis = window.speechSynthesis;
+    const loadVoices = () => {
+      const voices = synthesis.getVoices();
+      if (voices.length > 0) voicesRef.current = voices;
+    };
+    loadVoices();
+    if (typeof synthesis.addEventListener === 'function') {
+      synthesis.addEventListener('voiceschanged', loadVoices);
+    }
+    return () => {
+      if (typeof synthesis.removeEventListener === 'function') {
+        synthesis.removeEventListener('voiceschanged', loadVoices);
+      }
+    };
+  }, []);
 
   const getArabicRouteInstruction = () => {
     if (!state || !guidance || guidance.direction === 'no_route') return 'لا يوجد مسار ملاحي نشط الآن.';
@@ -191,20 +265,95 @@ export function VirtualWatchPage({
     return guidance.direction === 'arrived' ? `${direction}.` : `${direction} لمسافة تقارب ${meters} متر.`;
   };
 
-  const speakRouteInstruction = () => {
-    const instruction = getArabicRouteInstruction();
+  const getEnglishRouteInstruction = () => {
+    if (!state || !guidance || guidance.direction === 'no_route') return 'There is no active navigation route right now.';
+    const meters = Math.max(0, Math.round(guidance.distanceToNextMeters));
+    if (state.navigationState === 'deviated' || guidance.distanceFromRouteMeters > 35) {
+      return `You are about ${Math.round(guidance.distanceFromRouteMeters)} meters off the route. Stop in a safe place and follow the offline map to return to the route.`;
+    }
+    const direction = guidance.direction === 'left'
+      ? 'Turn left'
+      : guidance.direction === 'right'
+        ? 'Turn right'
+        : guidance.direction === 'turn_around'
+          ? 'Turn around'
+          : guidance.direction === 'arrived'
+            ? 'You have arrived at the destination'
+            : 'Continue straight';
+    return guidance.direction === 'arrived' ? `${direction}.` : `${direction} for about ${meters} meters.`;
+  };
+
+  const speakArabicText = (instruction: string, englishFallback?: string) => {
     if (!('speechSynthesis' in window)) {
       setVoiceStatus(t('watch.voiceUnsupported'));
       return;
     }
-    window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(instruction);
-    utterance.lang = 'ar-SA';
-    utterance.rate = 0.88;
-    utterance.onend = () => setVoiceStatus(t('watch.voiceFinished'));
-    utterance.onerror = () => setVoiceStatus(t('watch.voiceError'));
-    setVoiceStatus(t('watch.voiceSpeaking'));
-    window.speechSynthesis.speak(utterance);
+    const synthesis = window.speechSynthesis;
+    const freshVoices = synthesis.getVoices();
+    if (freshVoices.length > 0) voicesRef.current = freshVoices;
+    const voices = freshVoices.length > 0 ? freshVoices : voicesRef.current;
+    const arabicVoice = voices.find((voice) => /^ar([_-]|$)/i.test(voice.lang));
+
+    try {
+      synthesis.cancel();
+    } catch {
+      // Ignore synthesis cancel errors; a fresh utterance can still be queued.
+    }
+    const token = ++speechTokenRef.current;
+
+    if (arabicVoice) {
+      const utterance = new SpeechSynthesisUtterance(instruction);
+      utterance.lang = arabicVoice.lang;
+      utterance.voice = arabicVoice;
+      utterance.rate = 0.88;
+      utterance.onend = () => {
+        if (speechTokenRef.current === token) setVoiceStatus(t('watch.voiceFinished'));
+      };
+      utterance.onerror = () => {
+        if (speechTokenRef.current === token) setVoiceStatus(t('watch.voiceError'));
+      };
+      setVoiceStatus(t('watch.voiceSpeaking'));
+      synthesis.speak(utterance);
+      return;
+    }
+
+    // Temporary English fallback: when no Arabic voice is installed, speak the English copy
+    // with the best available English voice and clearly tell the user on screen.
+    const englishVoice =
+      voices.find((voice) => /^en[-_]US/i.test(voice.lang)) ??
+      voices.find((voice) => /^en([_-]|$)/i.test(voice.lang));
+    const englishText = englishFallback?.trim() || 'Please follow the guidance shown on the watch screen.';
+    const utterance = new SpeechSynthesisUtterance(englishText);
+    utterance.lang = englishVoice?.lang ?? 'en-US';
+    if (englishVoice) utterance.voice = englishVoice;
+    utterance.rate = 0.92;
+    utterance.onend = () => {
+      if (speechTokenRef.current === token) setVoiceStatus(t('watch.voiceEnglishFallbackFinished'));
+    };
+    utterance.onerror = () => {
+      if (speechTokenRef.current === token) setVoiceStatus(t('watch.voiceError'));
+    };
+    setVoiceStatus(t('watch.voiceEnglishFallback'));
+    try {
+      synthesis.speak(utterance);
+    } catch {
+      if (speechTokenRef.current === token) setVoiceStatus(t('watch.voiceError'));
+    }
+  };
+
+  const speakRouteInstruction = () => speakArabicText(getArabicRouteInstruction(), getEnglishRouteInstruction());
+
+  const speakCurrentRitualInstruction = () => {
+    const stage = DRAFT_HAJJ_UMRAH_PACKAGE.pathways[ritualState.pathwayType].stages
+      .find((item) => item.stageId === ritualState.currentStageId);
+    const guidanceCopy = getStageGuidance(ritualState.currentStageId, stage?.labelAr ?? 'الخطوة الحالية', stage?.labelEn ?? 'Current step');
+    speakArabicText(guidanceCopy.ar, guidanceCopy.en);
+  };
+
+  const jumpToAssistant = () => {
+    const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    assistantSectionRef.current?.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
+    window.setTimeout(() => assistantInputRef.current?.focus({ preventScroll: true }), reduceMotion ? 0 : 300);
   };
 
   useEffect(() => {
@@ -251,6 +400,9 @@ export function VirtualWatchPage({
     setReversalBlockedMessage(null);
     setGuideReferralNotice(null);
     setAssistantResponse(null);
+    setAssistantSource(null);
+    setAssistantAiFallback(false);
+    setAssistantLoading(false);
     setAssistantError(null);
     setFieldIoTQueue([]);
     setFieldIoTStatus(null);
@@ -532,11 +684,26 @@ export function VirtualWatchPage({
     if (!res.allowed || res.suggestGuideReferral) {
       setGuideReferralNotice(t('ritual.guideReferral.prompt'));
       emitNeutralFeedback(toneCue, 'guide_referral', 'guide');
+      if (choice === 'not_sure') {
+        speakArabicText(
+          'لم أسجل هذه المرحلة مكتملة. توقّف عن التخمين واطلب مساعدة مرشد معتمد.',
+          'I did not record this stage as completed. Stop guessing and ask an authorized guide for help.'
+        );
+      }
     } else {
       setGuideReferralNotice(null);
       emitNeutralFeedback(toneCue, 'short_confirm', 'confirm');
       if (choice === 'completed') {
         enqueueFieldIoTEvent('stage_summary', stageId);
+        speakArabicText(
+          'تم تسجيل تأكيدك أنت بإتمام المرحلة. راجع الخطوة التالية الظاهرة على الشاشة، ولا تعتمد على الموقع وحده.',
+          'Your confirmation that you completed the stage has been recorded. Review the next step shown on screen and do not rely on location alone.'
+        );
+      } else if (choice === 'not_completed') {
+        speakArabicText(
+          'لم تُسجّل المرحلة كمكتملة. اتبع تعليمات المرشد، ثم أكّدها بعد إتمامها.',
+          'The stage was not recorded as completed. Follow your guide instructions, then confirm it after you finish.'
+        );
       }
     }
   };
@@ -579,38 +746,106 @@ export function VirtualWatchPage({
     enqueueFieldIoTEvent('guide_referral', reason);
   };
 
-  const runAssistantQuery = (rawQuery: string) => {
+  const runAssistantQuery = async (rawQuery: string) => {
     const trimmed = rawQuery.trim();
     if (!trimmed) {
       setAssistantError(t('ritual.assistant.emptyError'));
       return;
     }
     setAssistantError(null);
+    setAssistantAiFallback(false);
     if (/يمين|يسار|اتجاه|الطريق|المسار|ارجع|أين أنا|فين أنا|where am i|direction|route/i.test(trimmed)) {
       const response: AssistantResponse = {
         outcome: 'answered',
         intentId: 'local_route_guidance',
         messageAr: getArabicRouteInstruction(),
-        messageEn: 'Route guidance is available in Arabic from the local route state.',
+        messageEn: getEnglishRouteInstruction(),
         audioKey: 'route_guidance_local',
         referToGuide: false
       };
       setAssistantResponse(response);
+      setAssistantSource('deterministic');
+      speakArabicText(response.messageAr, response.messageEn);
       emitNeutralFeedback(resolveOfflineAudioCue({ key: response.audioKey, assetCategory: 'neutral_ui_prompt', isReligiousContent: false }, 'pilgrimage_guidance'), 'short_confirm', 'confirm');
       return;
     }
     // Read-only call: bounded assistant is structurally incapable of mutating ritualState
-    const response = queryBoundedAssistant(trimmed, ritualState, DRAFT_HAJJ_UMRAH_PACKAGE, assistantEnabled);
-    setAssistantResponse(response);
-    const cue = resolveOfflineAudioCue(
-      { key: response.audioKey, assetCategory: 'neutral_ui_prompt', isReligiousContent: false },
-      'pilgrimage_guidance'
-    );
-    if (response.referToGuide) {
+    const localResponse = queryBoundedAssistant(trimmed, ritualState, DRAFT_HAJJ_UMRAH_PACKAGE, assistantEnabled);
+
+    // Safety firewall refusals and closed-domain answers stay deterministic and authoritative.
+    // The optional server-side AI is only consulted for open-ended guidance outside the closed domain.
+    if (!assistantEnabled || localResponse.outcome !== 'guide_referral') {
+      setAssistantResponse(localResponse);
+      setAssistantSource('deterministic');
+      speakArabicText(localResponse.messageAr, localResponse.messageEn);
+      const cue = resolveOfflineAudioCue(
+        { key: localResponse.audioKey, assetCategory: 'neutral_ui_prompt', isReligiousContent: false },
+        'pilgrimage_guidance'
+      );
+      if (localResponse.referToGuide) {
+        setGuideReferralNotice(t('ritual.guideReferral.prompt'));
+        emitNeutralFeedback(cue, 'guide_referral', 'guide');
+      } else {
+        emitNeutralFeedback(cue, 'short_confirm', 'confirm');
+      }
+      return;
+    }
+
+    setAssistantLoading(true);
+    try {
+      const stageForContext = DRAFT_HAJJ_UMRAH_PACKAGE.pathways[ritualState.pathwayType].stages.find(
+        (item) => item.stageId === ritualState.currentStageId
+      );
+      const assistantContext: Record<string, string> = {
+        pathwayType: ritualState.pathwayType,
+        currentStageId: ritualState.currentStageId
+      };
+      if (stageForContext?.labelAr) assistantContext.currentStageLabelAr = stageForContext.labelAr;
+      if (stageForContext?.labelEn) assistantContext.currentStageLabelEn = stageForContext.labelEn;
+      const reply = await apiFetch<ServerAssistantReply>('/api/v1/assistant/chat', {
+        method: 'POST',
+        body: JSON.stringify({
+          query: trimmed,
+          locale: isAr ? 'ar' : 'en',
+          allowAi: assistantEnabled,
+          context: assistantContext
+        })
+      });
+      const response: AssistantResponse = {
+        outcome: reply.outcome,
+        intentId: reply.intentId,
+        messageAr: reply.messageAr,
+        messageEn: reply.messageEn,
+        audioKey: reply.audioKey,
+        referToGuide: reply.referToGuide
+      };
+      setAssistantResponse(response);
+      setAssistantSource(reply.source === 'server_ai' ? 'server_ai' : 'deterministic');
+      setAssistantAiFallback(reply.source !== 'server_ai' && !reply.aiConfigured);
+      speakArabicText(response.messageAr, response.messageEn);
+      const cue = resolveOfflineAudioCue(
+        { key: response.audioKey, assetCategory: 'neutral_ui_prompt', isReligiousContent: false },
+        'pilgrimage_guidance'
+      );
+      if (response.referToGuide) {
+        setGuideReferralNotice(t('ritual.guideReferral.prompt'));
+        emitNeutralFeedback(cue, 'guide_referral', 'guide');
+      } else {
+        emitNeutralFeedback(cue, 'short_confirm', 'confirm');
+      }
+    } catch {
+      setAssistantResponse(localResponse);
+      setAssistantSource('deterministic');
+      setAssistantAiFallback(true);
+      speakArabicText(localResponse.messageAr, localResponse.messageEn);
       setGuideReferralNotice(t('ritual.guideReferral.prompt'));
-      emitNeutralFeedback(cue, 'guide_referral', 'guide');
-    } else {
-      emitNeutralFeedback(cue, 'short_confirm', 'confirm');
+      emitNeutralFeedback(
+        resolveOfflineAudioCue({ key: localResponse.audioKey, assetCategory: 'neutral_ui_prompt', isReligiousContent: false }, 'pilgrimage_guidance'),
+        'guide_referral',
+        'guide'
+      );
+    } finally {
+      setAssistantLoading(false);
     }
   };
 
@@ -643,441 +878,546 @@ export function VirtualWatchPage({
     // directly from the Ritual Rules Engine & content package even when assistantEnabled is false.
     const response = resolveQuickGuidanceAction(key, ritualState, DRAFT_HAJJ_UMRAH_PACKAGE);
     setAssistantResponse(response);
+    setAssistantSource('deterministic');
+    setAssistantAiFallback(false);
     setAssistantError(null);
+    speakArabicText(response.messageAr, response.messageEn);
     emitNeutralFeedback(cue, 'short_confirm', 'confirm');
   };
 
   const allowedNextStages = getAllowedNextStages(ritualState, DRAFT_HAJJ_UMRAH_PACKAGE);
+  const activeRitualStage = DRAFT_HAJJ_UMRAH_PACKAGE.pathways[ritualState.pathwayType].stages
+    .find((item) => item.stageId === ritualState.currentStageId);
+  const currentStageGuidance = activeRitualStage
+    ? getStageGuidance(activeRitualStage.stageId, activeRitualStage.labelAr, activeRitualStage.labelEn)
+    : { ar: 'راجع مرشدًا معتمدًا.', en: 'Ask an authorized guide.' };
   const primary = state ? getPrimaryDisplayStatus(state) : 'idle';
 
-  const quickButtons: Array<{ key: QuickInteractionKey; label: string; icon: typeof MapPin; style: string }> = [
-    { key: 'where_am_i', label: t('ritual.quick.whereAmI'), icon: MapPin, style: 'border-slate-300 bg-white text-slate-900 hover:bg-slate-50' },
-    { key: 'next_step', label: t('ritual.quick.nextStep'), icon: Compass, style: 'border-slate-300 bg-white text-slate-900 hover:bg-slate-50' },
-    { key: 'repeat_instructions', label: t('ritual.quick.repeatInstructions'), icon: Repeat, style: 'border-slate-300 bg-white text-slate-900 hover:bg-slate-50' },
-    { key: 'completed_step', label: t('ritual.quick.completedStep'), icon: CheckCircle2, style: 'border-emerald-300 bg-emerald-50 text-emerald-900 hover:bg-emerald-100' },
-    { key: 'not_sure', label: t('ritual.quick.notSure'), icon: HelpCircle, style: 'border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100' },
-    { key: 'need_help', label: t('ritual.quick.needHelp'), icon: UserCheck, style: 'border-indigo-300 bg-indigo-50 text-indigo-900 hover:bg-indigo-100' }
+  const quickButtons: Array<{
+    key: QuickInteractionKey;
+    label: string;
+    icon: typeof MapPin;
+    tone: 'neutral' | 'success' | 'warning' | 'guide';
+  }> = [
+    { key: 'where_am_i', label: t('ritual.quick.whereAmI'), icon: MapPin, tone: 'neutral' },
+    { key: 'next_step', label: t('ritual.quick.nextStep'), icon: Compass, tone: 'neutral' },
+    { key: 'repeat_instructions', label: t('ritual.quick.repeatInstructions'), icon: Repeat, tone: 'neutral' },
+    { key: 'completed_step', label: t('ritual.quick.completedStep'), icon: CheckCircle2, tone: 'success' },
+    { key: 'not_sure', label: t('ritual.quick.notSure'), icon: HelpCircle, tone: 'warning' },
+    { key: 'need_help', label: t('ritual.quick.needHelp'), icon: UserCheck, tone: 'guide' }
+  ];
+
+  const assistantQuickButtons = [
+    { id: 'sos', label: t('ritual.assistant.promptSos') },
+    { id: 'route', label: t('ritual.assistant.promptRoute') },
+    { id: 'next', label: t('ritual.assistant.promptNext') }
   ];
 
   return (
-    <div className="watch-workspace mx-auto max-w-5xl space-y-4">
-      <div className="flex items-center justify-between">
-        <h2 className="text-xl font-bold text-slate-900">{t('watch.title')}</h2>
-        <div className="flex items-center gap-2">
-          <input
-            value={watchId}
-            onChange={(e) => setWatchId(e.target.value)}
-            className="w-28 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-sm font-mono"
-            aria-label={t('watch.watchId')}
-          />
+    <div className="watch-workspace mx-auto max-w-[1440px]">
+      <header className="watch-header">
+        <div className="watch-header-copy">
+          <span className="watch-eyebrow">
+            <Watch size={15} aria-hidden="true" />
+            {t('app.syntheticDemo')}
+          </span>
+          <h2>{t('watch.title')}</h2>
+        </div>
+        <div className="watch-header-tools">
+          <button type="button" data-testid="watch-ai-jump" onClick={jumpToAssistant} className="watch-ai-jump">
+            <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+            {t('watch.aiGuideButton')}
+          </button>
+          <label className="watch-id-field">
+            <span>{t('watch.watchId')}</span>
+            <input
+              value={watchId}
+              onChange={(e) => setWatchId(e.target.value)}
+              aria-label={t('watch.watchId')}
+            />
+          </label>
           <button
             type="button"
+            data-testid="watch-sync-btn"
             onClick={() => void syncFromServer(watchId)}
-            className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium hover:bg-slate-100"
+            className="watch-ghost-btn"
           >
-            <RefreshCw className="h-3.5 w-3.5" />
+            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
             {t('watch.syncFromServer')}
           </button>
         </div>
-      </div>
+      </header>
 
-      {state && (
-        <div className="watch-device-shell">
-        <div className="watch-device-screen rounded-3xl border-4 border-slate-800 bg-slate-900 p-6 text-white shadow-xl">
-          <div className="mb-4 flex items-center justify-between text-xs">
-            <span className="inline-flex items-center gap-1 font-semibold">
-              {state.isConnected ? <Wifi className="h-4 w-4 text-emerald-400" /> : <WifiOff className="h-4 w-4 text-amber-400" />}
-              {state.isConnected ? t('watch.connected') : t('watch.offline')}
-            </span>
-            <span className="font-mono">{t('watch.stateEpoch')} {state.stateEpoch}</span>
-            <span className={`font-semibold ${state.lowBatteryActive ? 'text-amber-400' : 'text-emerald-300'}`}>
-              {state.batteryPct}%
-            </span>
-          </div>
+      <div className="watch-layout">
+        <aside className="watch-device-col">
+          {state && (
+            <>
+              <div className="watch-device-shell">
+                <div className="watch-device-screen">
+                  <div className="watch-status-bar">
+                    <span className={`watch-conn ${state.isConnected ? 'is-online' : 'is-offline'}`}>
+                      {state.isConnected ? <Wifi className="h-4 w-4" aria-hidden="true" /> : <WifiOff className="h-4 w-4" aria-hidden="true" />}
+                      {state.isConnected ? t('watch.connected') : t('watch.offline')}
+                    </span>
+                    <span className="watch-epoch font-mono">{t('watch.stateEpoch')} {state.stateEpoch}</span>
+                    <span className={`watch-battery ${state.lowBatteryActive ? 'is-low' : ''}`}>
+                      {state.batteryPct}%
+                    </span>
+                  </div>
 
-          {/* Concurrent orthogonal status badges (never erase each other) */}
-          <div className="mb-3 flex flex-wrap gap-1.5 text-[11px] font-semibold">
-            {state.sosActive && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-red-600 px-2.5 py-0.5 text-white">
-                <AlertTriangle className="h-3 w-3" /> {t('watch.sosActive')}
-              </span>
-            )}
-            {state.navigationState === 'deviated' && (
-              <span className="rounded-full bg-orange-500 px-2.5 py-0.5 text-white">{t('watch.deviated')}</span>
-            )}
-            {state.lowBatteryActive && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-amber-500 px-2.5 py-0.5 text-slate-950">
-                <BatteryWarning className="h-3 w-3" /> {t('watch.lowBattery')}
-              </span>
-            )}
-            {state.outdatedRouteWarning && (
-              <span className="rounded-full bg-yellow-400 px-2.5 py-0.5 text-slate-950">{t('watch.outdatedRoute')}</span>
-            )}
-          </div>
+                  {/* Concurrent orthogonal status badges (never erase each other) */}
+                  <div className="watch-badge-row">
+                    {state.sosActive && (
+                      <span className="watch-chip is-critical">
+                        <AlertTriangle className="h-3 w-3" aria-hidden="true" /> {t('watch.sosActive')}
+                      </span>
+                    )}
+                    {state.navigationState === 'deviated' && (
+                      <span className="watch-chip is-warning">{t('watch.deviated')}</span>
+                    )}
+                    {state.lowBatteryActive && (
+                      <span className="watch-chip is-caution">
+                        <BatteryWarning className="h-3 w-3" aria-hidden="true" /> {t('watch.lowBattery')}
+                      </span>
+                    )}
+                    {state.outdatedRouteWarning && (
+                      <span className="watch-chip is-caution">{t('watch.outdatedRoute')}</span>
+                    )}
+                  </div>
 
-          {/* Main non-text-only directional cue face */}
-          <div
-            data-visual-mode={visualPrefMode}
-            className={`my-4 flex flex-col items-center justify-center rounded-2xl py-8 ${
-              visualPrefMode === 'high_contrast' ? 'bg-black border-2 border-yellow-300' : 'bg-slate-800'
-            }`}
-          >
-            <div className="mb-2 text-emerald-400">{directionIcon(guidance?.direction ?? 'no_route')}</div>
-            <div className="text-lg font-bold">{t(`watch.${guidance?.direction ?? 'no_route'}`)}</div>
-            <div className="mt-1 text-xs text-slate-300">
-              {t('watch.distanceToNext')}: {Math.round(guidance?.distanceToNextMeters ?? 0)}م · {t('watch.distanceFromRoute')}: {Math.round(guidance?.distanceFromRouteMeters ?? 0)}م · {t(`watch.${primary}`)}
-            </div>
-            <div className="mt-4 flex flex-wrap justify-center gap-2">
-              <button type="button" data-testid="watch-speak-guidance" onClick={speakRouteInstruction} className="inline-flex items-center gap-2 rounded-full border border-emerald-300/50 bg-emerald-300/10 px-4 py-2 text-xs font-bold text-emerald-100 transition hover:bg-emerald-300/20">
-                <Volume2 className="h-4 w-4" /> {t('watch.voiceSpeak')}
-              </button>
-              <button type="button" data-testid="watch-voice-auto" aria-pressed={voiceEnabled} onClick={() => setVoiceEnabled((enabled) => !enabled)} className={`rounded-full border px-3 py-2 text-xs font-semibold ${voiceEnabled ? 'border-emerald-300 bg-emerald-300 text-slate-950' : 'border-slate-500 text-slate-200'}`}>
-                {voiceEnabled ? t('watch.voiceAutoOn') : t('watch.voiceAutoOff')}
-              </button>
-            </div>
-            {voiceStatus && <div role="status" className="mt-2 text-center text-[11px] text-slate-300">{voiceStatus}</div>}
-            <div className="mt-3 flex items-center gap-4 text-xs text-slate-400">
-              <span className={`inline-flex items-center gap-1 ${guidance?.vibrate || state.sosActive ? 'text-amber-300 font-semibold' : ''}`}>
-                <Vibrate className="h-3.5 w-3.5" /> {t('watch.vibrate')}
-              </span>
-              <span className={`inline-flex items-center gap-1 ${guidance?.soundCue !== 'none' || state.sosActive ? 'text-emerald-300 font-semibold' : ''}`}>
-                <Volume2 className="h-3.5 w-3.5" /> {t('watch.sound')}
-              </span>
-            </div>
-          </div>
+                  {/* Main non-text-only directional cue face */}
+                  <div
+                    data-visual-mode={visualPrefMode}
+                    className={`watch-cue ${visualPrefMode === 'high_contrast' ? 'is-high-contrast' : ''}`}
+                  >
+                    <div className="watch-cue-icon" key={guidance?.direction ?? 'no_route'}>{directionIcon(guidance?.direction ?? 'no_route')}</div>
+                    <div className="watch-cue-direction">{t(`watch.${guidance?.direction ?? 'no_route'}`)}</div>
+                    <div className="watch-cue-meta">
+                      {t('watch.distanceToNext')}: {Math.round(guidance?.distanceToNextMeters ?? 0)}م · {t('watch.distanceFromRoute')}: {Math.round(guidance?.distanceFromRouteMeters ?? 0)}م · {t(`watch.${primary}`)}
+                    </div>
+                    <div className="watch-cue-actions">
+                      <button
+                        type="button"
+                        data-testid="watch-speak-guidance"
+                        onClick={speakRouteInstruction}
+                        className="watch-cue-btn is-solid"
+                      >
+                        <Volume2 className="h-4 w-4" aria-hidden="true" /> {t('watch.voiceSpeak')}
+                      </button>
+                      <button
+                        type="button"
+                        data-testid="watch-voice-auto"
+                        aria-pressed={voiceEnabled}
+                        onClick={() => setVoiceEnabled((enabled) => !enabled)}
+                        className={`watch-cue-btn ${voiceEnabled ? 'is-on' : ''}`}
+                      >
+                        {voiceEnabled ? t('watch.voiceAutoOn') : t('watch.voiceAutoOff')}
+                      </button>
+                    </div>
+                    {voiceStatus && (
+                      <div role="status" className="watch-voice-status">
+                        {voiceStatus}
+                      </div>
+                    )}
+                    <div className="watch-cue-signals">
+                      <span className={guidance?.vibrate || state.sosActive ? 'is-signal-on' : ''}>
+                        <Vibrate className="h-3.5 w-3.5" aria-hidden="true" /> {t('watch.vibrate')}
+                      </span>
+                      <span className={guidance?.soundCue !== 'none' || state.sosActive ? 'is-signal-on' : ''}>
+                        <Volume2 className="h-3.5 w-3.5" aria-hidden="true" /> {t('watch.sound')}
+                      </span>
+                    </div>
+                  </div>
 
-          {/* Long-press 3s SOS button — NO confirmation step, NO pilgrim cancel control */}
-          <button
-            type="button"
-            data-testid="watch-sos-button"
-            onMouseDown={beginSosHold}
-            onMouseUp={() => void endSosHold()}
-            onTouchStart={beginSosHold}
-            onTouchEnd={() => void endSosHold()}
-            className={`relative w-full overflow-hidden rounded-xl py-4 text-sm font-extrabold tracking-wide text-white ${
-              state.sosActive ? 'bg-red-700' : 'bg-red-600 hover:bg-red-500'
-            }`}
-          >
-            {holding && (
-              <span
-                className="absolute inset-y-0 start-0 bg-red-900/60"
-                style={{ width: `${holdProgress}%` }}
-              />
-            )}
-            <span className="relative z-10">{t('watch.holdSos')}</span>
-          </button>
+                  {/* Long-press 3s SOS button — NO confirmation step, NO pilgrim cancel control */}
+                  <button
+                    type="button"
+                    data-testid="watch-sos-button"
+                    onMouseDown={beginSosHold}
+                    onMouseUp={() => void endSosHold()}
+                    onTouchStart={beginSosHold}
+                    onTouchEnd={() => void endSosHold()}
+                    onMouseLeave={() => { if (holding) void endSosHold(); }}
+                    className={`watch-sos-btn ${state.sosActive ? 'is-active' : ''}`}
+                  >
+                    {holding && (
+                      <span className="watch-sos-progress" style={{ width: `${holdProgress}%` }} />
+                    )}
+                    <span className="watch-sos-label">
+                      <AlertTriangle className="h-4 w-4" aria-hidden="true" />
+                      {t('watch.holdSos')}
+                    </span>
+                  </button>
 
-          {state.sosActive && (
-            <p className="mt-2 text-center text-[11px] text-red-200">{t('watch.sosNoCancel')}</p>
+                  {state.sosActive && (
+                    <p className="watch-sos-note">{t('watch.sosNoCancel')}</p>
+                  )}
+                </div>
+              </div>
+
+              {/* Simulation controls */}
+              <div className="watch-toolbar panel-card">
+                <div className="watch-toolbar-row">
+                  <button
+                    type="button"
+                    data-testid="watch-offline-toggle"
+                    onClick={() => void toggleOffline()}
+                    className={`watch-tool-btn ${state.isConnected ? '' : 'is-warning'}`}
+                  >
+                    <WifiOff className="h-3.5 w-3.5" aria-hidden="true" />
+                    {t('watch.offlineToggle')}: {state.isConnected ? t('watch.disabled') : t('watch.enabled')}
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="watch-sim-step-along"
+                    onClick={() => void stepWatch(0.0002, 0.0002, 10_000)}
+                    className="watch-tool-btn"
+                  >
+                    <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
+                    {t('watch.stepAlong')}
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="watch-sim-step-off"
+                    onClick={() => void stepWatch(0, 0.0004, 65_000)}
+                    className="watch-tool-btn is-caution"
+                  >
+                    <Compass className="h-3.5 w-3.5" aria-hidden="true" />
+                    {t('watch.stepOff')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setState({ ...state, batteryPct: state.batteryPct > 20 ? 15 : 85 })}
+                    className="watch-tool-btn"
+                  >
+                    <BatteryWarning className="h-3.5 w-3.5" aria-hidden="true" />
+                    {t('watch.batteryControl')}: {state.batteryPct > 20 ? t('watch.dropBattery') : t('watch.chargeBattery')}
+                  </button>
+                </div>
+                <div className="watch-toolbar-meta" data-testid="watch-field-iot-queue">
+                  <span>{t('watch.queuedPackets')}: {state.offlineQueue.length}</span>
+                  <span>{t('watch.fieldIoT')}: {fieldIoTQueue.length}</span>
+                  <span className="font-mono">{t('watch.mapMode')}: {mapRuntime.mode}</span>
+                </div>
+              </div>
+
+              {fieldIoTStatus && <p className="watch-inline-status font-mono">{fieldIoTStatus}</p>}
+              {statusMsg && <p className="watch-inline-status">{statusMsg}</p>}
+            </>
           )}
-        </div>
-        </div>
-      )}
+        </aside>
 
-      {/* Simulation controls */}
-      {state && (
-        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white p-3 text-xs">
-          <button
-            type="button"
-            data-testid="watch-offline-toggle"
-            onClick={() => void toggleOffline()}
-            className={`rounded-lg border px-3 py-1.5 font-medium ${
-              state.isConnected ? 'border-slate-300 bg-white' : 'border-amber-500 bg-amber-50 text-amber-900'
-            }`}
+        <div className="watch-panels-col">
+          {/* AI Guidance Assistant — surfaced first so pilgrims can find it immediately */}
+          <section
+            id="ai-guide"
+            ref={assistantSectionRef}
+            data-testid="assistant-card"
+            aria-labelledby="assistant-title"
+            className={`panel-card assistant-card ${assistantLoading ? 'is-loading' : ''}`}
           >
-            {t('watch.offlineToggle')}: {state.isConnected ? t('watch.disabled') : t('watch.enabled')}
-          </button>
-          <button
-            type="button"
-            data-testid="watch-sim-step-along"
-            onClick={() => void stepWatch(0.0002, 0.0002, 10_000)}
-            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-medium hover:bg-slate-50"
-          >
-            {t('watch.stepAlong')}
-          </button>
-          <button
-            type="button"
-            data-testid="watch-sim-step-off"
-            onClick={() => void stepWatch(0, 0.0004, 65_000)}
-            className="rounded-lg border border-orange-300 bg-orange-50 px-3 py-1.5 font-medium text-orange-900 hover:bg-orange-100"
-          >
-            {t('watch.stepOff')}
-          </button>
-          <button
-            type="button"
-            onClick={() => setState({ ...state, batteryPct: state.batteryPct > 20 ? 15 : 85 })}
-            className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 font-medium text-amber-900"
-          >
-            {t('watch.batteryControl')}: {state.batteryPct > 20 ? t('watch.dropBattery') : t('watch.chargeBattery')}
-          </button>
-          <span className="ms-auto font-mono text-slate-600" data-testid="watch-field-iot-queue">
-            {t('watch.queuedPackets')}: {state.offlineQueue.length} · {t('watch.fieldIoT')}: {fieldIoTQueue.length}
-          </span>
-        </div>
-      )}
-
-      {fieldIoTStatus && <p className="text-[11px] font-mono text-slate-500">{fieldIoTStatus}</p>}
-      {statusMsg && <p className="text-xs text-slate-600">{statusMsg}</p>}
-
-      {/* Feature 002 US3: Dual-Mode Offline Watch Map Toggle (FR-015–FR-018, SC-007) */}
-      <section className="rounded-xl border border-slate-200 bg-white p-3 shadow-sm space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <button
-            type="button"
-            data-testid="watch-map-toggle"
-            onClick={toggleOnDemandMap}
-            className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-bold transition ${
-              mapRuntime.mode === 'on_demand_map'
-                ? 'bg-slate-900 text-white hover:bg-slate-800'
-                : 'border border-emerald-300 bg-emerald-50 text-emerald-900 hover:bg-emerald-100'
-            }`}
-          >
-            <MapIcon className="h-4 w-4" />
-            {mapRuntime.mode === 'on_demand_map' ? t('ritual.map.closeMap') : t('ritual.map.onDemandToggle')}
-          </button>
-          <span className="font-mono text-[11px] text-slate-500">
-            {t('watch.mapMode')}: {mapRuntime.mode} · {t('watch.continuousPositioning')}: {mapRuntime.continuousMapPositioningActive ? t('watch.enabled') : t('watch.disabled')}
-          </span>
-        </div>
-
-        {mapRuntime.mode === 'on_demand_map' && (
-          <div
-            data-testid="watch-ondemand-map-container"
-            onPointerDown={() => setMapRuntime((rt) => recordMapInteraction(rt, simNow))}
-            className="space-y-2"
-          >
-            <div
-              data-testid="watch-map-sim-disclaimer"
-              className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-[11px] font-semibold text-amber-950"
-            >
-              {t('ritual.map.simulationDisclaimer')}
-            </div>
-            <OfflineMapView
-              watches={
-                state
-                  ? [
-                      {
-                        id: state.watchId,
-                        pool_status: 'assigned',
-                        current_hotel_id: null,
-                        last_lat: state.position.lat,
-                        last_lon: state.position.lon
-                      }
-                    ]
-                  : []
-              }
-            />
-          </div>
-        )}
-      </section>
-
-      {/* Feature 002 US2: Six Large Accessible Quick Contextual Controls (FR-013) */}
-      <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-1.5">
-            {PATHWAY_OPTIONS.map((p) => (
-              <button
-                key={p}
-                type="button"
-                onClick={() => {
-                  setPathwayType(p);
-                  resetLocalRitual(watchId, p);
-                }}
-                className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
-                  pathwayType === p
-                    ? 'bg-slate-900 text-white'
-                    : 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
-                }`}
-              >
-                {t(`ritual.pathway.${p}`)}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="grid grid-cols-2 gap-2.5">
-          {quickButtons.map(({ key, label, icon: Icon, style }) => (
-            <button
-              key={key}
-              type="button"
-              data-testid={`quick-btn-${key}`}
-              onClick={() => handleQuickInteraction(key)}
-              className={`flex min-h-[52px] items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-sm font-bold shadow-sm transition ${style}`}
-            >
-              <Icon className="h-5 w-5 shrink-0" />
-              <span className="leading-tight text-center">{label}</span>
-            </button>
-          ))}
-        </div>
-
-        {/* Local Neutral Audio Cue & Distinct Haptic Indicator */}
-        {(lastAudioCue || lastHaptic) && (
-          <div className="flex flex-wrap items-center gap-3 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700">
-            {lastAudioCue && (
-              <span className="inline-flex items-center gap-1.5" data-testid="watch-audio-cue-badge">
-                <Volume2 className="h-3.5 w-3.5 text-emerald-700" />
-                <span className="font-semibold">{t('ritual.audio.cueLabel')}:</span>
-                <span className="font-mono text-[11px]">{lastAudioCue.clipKeys.join(' + ')}</span>
-                <span className="rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-semibold text-slate-800">
-                  {lastAudioCue.uiLabelBadge ?? lastAudioCue.blockedReason}
+            {assistantLoading && <span className="assistant-progress" aria-hidden="true" />}
+            <div className="panel-head">
+              <div className="panel-title-row">
+                <span className="panel-icon assistant-icon"><Bot size={18} aria-hidden="true" /></span>
+                <div className="assistant-heading">
+                  <span className="assistant-hero-badge">
+                    <Sparkles size={13} aria-hidden="true" />
+                    {t('ritual.assistant.heroBadge')}
+                  </span>
+                  <h3 id="assistant-title">{t('ritual.assistant.title')}</h3>
+                  <p>
+                    {assistantLoading
+                      ? t('ritual.assistant.aiPending')
+                      : t('ritual.assistant.subtitle')}
+                  </p>
+                </div>
+              </div>
+              <label className="assistant-toggle">
+                <input
+                  type="checkbox"
+                  data-testid="assistant-fallback-toggle"
+                  checked={assistantEnabled}
+                  onChange={(e) => setAssistantEnabled(e.target.checked)}
+                />
+                <span>
+                  {assistantEnabled ? t('ritual.assistant.toggleEnabled') : t('ritual.assistant.toggleDisabled')}
                 </span>
-              </span>
-            )}
-            {lastHaptic && (
-              <span className="inline-flex items-center gap-1.5 ms-auto" data-testid="watch-haptic-badge">
-                <Vibrate className="h-3.5 w-3.5 text-indigo-700" />
-                <span className="font-semibold">{t('ritual.audio.hapticLabel')}:</span>
-                <span>{t(`ritual.audio.haptic.${lastHaptic.pattern}`)}</span>
-              </span>
-            )}
-          </div>
-        )}
-
-        {guideReferralNotice && (
-          <div
-            role="status"
-            data-testid="watch-guide-referral-notice"
-            className="flex items-center gap-2 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-semibold text-indigo-900"
-          >
-            <UserCheck className="h-4 w-4 shrink-0" />
-            <span>{guideReferralNotice}</span>
-          </div>
-        )}
-      </section>
-
-      {/* Feature 002 US1/US2: Deterministic Ritual Guidance Panel */}
-      <RitualGuidancePanel
-        ritualState={ritualState}
-        contentPackage={DRAFT_HAJJ_UMRAH_PACKAGE}
-        allowedNextStages={allowedNextStages}
-        onConfirmStep={handleConfirmStep}
-        onReverseLastConfirmation={handleReverseLastConfirmation}
-        onRequestGuideReferral={handleRequestGuideReferral}
-        reversalBlockedMessage={reversalBlockedMessage}
-      />
-
-      {/* Feature 002 US2: Bounded Arabic Assistant + Deterministic Fallback Toggle (FR-009–FR-011, SC-006) */}
-      <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <Bot className="h-5 w-5 text-slate-700" />
-            <h3 className="text-sm font-bold text-slate-900">{t('ritual.assistant.title')}</h3>
-          </div>
-          <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-slate-700">
-            <input
-              type="checkbox"
-              data-testid="assistant-fallback-toggle"
-              checked={assistantEnabled}
-              onChange={(e) => setAssistantEnabled(e.target.checked)}
-              className="h-4 w-4 rounded border-slate-300 text-emerald-700 focus:ring-emerald-600"
-            />
-            <span>
-              {assistantEnabled ? t('ritual.assistant.toggleEnabled') : t('ritual.assistant.toggleDisabled')}
-            </span>
-          </label>
-        </div>
-
-        {!assistantEnabled && (
-          <div
-            role="status"
-            data-testid="assistant-fallback-banner"
-            className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900"
-          >
-            {t('ritual.assistant.fallbackBanner')}
-          </div>
-        )}
-
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            runAssistantQuery(assistantQuery);
-          }}
-          className="flex gap-2"
-        >
-          <input
-            type="text"
-            data-testid="assistant-query-input"
-            value={assistantQuery}
-            onChange={(e) => setAssistantQuery(e.target.value)}
-            placeholder={t('ritual.assistant.placeholder')}
-            className="flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
-          />
-          <button
-            type="submit"
-            data-testid="assistant-query-submit"
-            className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800"
-          >
-            {t('ritual.assistant.askButton')}
-          </button>
-        </form>
-
-        {assistantError && (
-          <p className="text-xs font-medium text-red-700" role="alert">
-            {assistantError}
-          </p>
-        )}
-
-        {assistantResponse && (
-          <div
-            data-testid="assistant-response-card"
-            className={`rounded-lg border p-3 text-sm space-y-1 ${
-              assistantResponse.outcome === 'answered'
-                ? 'border-emerald-200 bg-emerald-50 text-emerald-950'
-                : assistantResponse.outcome === 'assistant_unavailable_deterministic_fallback'
-                  ? 'border-amber-300 bg-amber-50 text-amber-950'
-                  : 'border-red-200 bg-red-50 text-red-950'
-            }`}
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold">
-              <span>{t(`ritual.assistant.outcome.${assistantResponse.outcome}`)}</span>
-              {assistantResponse.intentId && (
-                <span className="font-mono text-[11px] opacity-80">{assistantResponse.intentId}</span>
-              )}
+              </label>
             </div>
-            <p className="leading-relaxed">
-              {isAr ? assistantResponse.messageAr : assistantResponse.messageEn}
-            </p>
-          </div>
-        )}
 
-        {/* Controlled Voice-Input Simulation Drawer (explicitly non-ASR per FR-014 & M3) */}
-        <div
-          data-testid="simulated-voice-drawer"
-          className="rounded-lg border border-amber-300 bg-amber-50/70 p-3 space-y-2"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-900">
-              <Mic className="h-4 w-4 text-amber-700" />
-              {t('ritual.assistant.voiceDrawerTitle')}
-            </span>
-            <span className="inline-flex items-center gap-1 rounded-full border border-amber-500 bg-amber-200 px-2.5 py-0.5 text-[11px] font-extrabold text-amber-950">
-              <ShieldAlert className="h-3.5 w-3.5" />
-              {t('ritual.disclaimers.nonAsr')}
-            </span>
-          </div>
-          <p className="text-[11px] text-amber-950">{t('ritual.assistant.voiceDrawerHint')}</p>
-          <div className="flex flex-wrap gap-1.5">
-            {SIMULATED_VOICE_PHRASES.map((item) => (
+            {!assistantEnabled && (
+              <div role="status" data-testid="assistant-fallback-banner" className="assistant-banner">
+                {t('ritual.assistant.fallbackBanner')}
+              </div>
+            )}
+
+            <div className="assistant-quick-row">
+              <span className="assistant-quick-label">{t('ritual.assistant.quickPromptsLabel')}</span>
+              <div className="assistant-quick-chips">
+                {assistantQuickButtons.map((prompt) => (
+                  <button
+                    key={prompt.id}
+                    type="button"
+                    data-testid={`assistant-prompt-${prompt.id}`}
+                    className="assistant-prompt-chip"
+                    onClick={() => {
+                      setAssistantQuery(prompt.label);
+                      void runAssistantQuery(prompt.label);
+                    }}
+                  >
+                    <Sparkles size={12} aria-hidden="true" />
+                    {prompt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void runAssistantQuery(assistantQuery);
+              }}
+              className="assistant-form"
+            >
+              <input
+                ref={assistantInputRef}
+                type="text"
+                data-testid="assistant-query-input"
+                value={assistantQuery}
+                onChange={(e) => setAssistantQuery(e.target.value)}
+                placeholder={t('ritual.assistant.placeholder')}
+                className="assistant-input"
+              />
               <button
-                key={item.id}
-                type="button"
-                data-testid={`voice-chip-${item.id}`}
-                onClick={() => {
-                  setAssistantQuery(item.phrase);
-                  runAssistantQuery(item.phrase);
-                }}
-                className={`rounded-full border px-2.5 py-1 text-xs font-medium ${
-                  item.category === 'supported'
-                    ? 'border-slate-300 bg-white text-slate-800 hover:bg-slate-100'
-                    : 'border-red-300 bg-white text-red-800 hover:bg-red-50'
-                }`}
+                type="submit"
+                data-testid="assistant-query-submit"
+                disabled={assistantLoading}
+                className="assistant-submit"
               >
-                {item.label}
+                {assistantLoading
+                  ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                  : <Bot className="h-4 w-4" aria-hidden="true" />}
+                {t('ritual.assistant.askButton')}
               </button>
-            ))}
+            </form>
+
+            {assistantError && (
+              <p className="assistant-error" role="alert">
+                {assistantError}
+              </p>
+            )}
+
+            {assistantResponse && (
+              <div
+                key={`${assistantSource ?? 'local'}-${assistantResponse.intentId ?? ''}-${assistantResponse.messageAr.slice(0, 32)}`}
+                data-testid="assistant-response-card"
+                className={`assistant-response is-${assistantResponse.outcome}`}
+              >
+                <div className="assistant-response-head">
+                  <span className="assistant-outcome">
+                    {t(`ritual.assistant.outcome.${assistantResponse.outcome}`)}
+                  </span>
+                  <span className="assistant-response-tags">
+                    {assistantSource && (
+                      <span
+                        data-testid="assistant-source-badge"
+                        className={`assistant-source-badge ${assistantSource === 'server_ai' ? 'is-ai' : ''}`}
+                      >
+                        {assistantSource === 'server_ai'
+                          ? <Sparkles className="h-3 w-3" aria-hidden="true" />
+                          : <ShieldAlert className="h-3 w-3" aria-hidden="true" />}
+                        {assistantSource === 'server_ai'
+                          ? t('ritual.assistant.aiBadge')
+                          : t('ritual.assistant.deterministicBadge')}
+                      </span>
+                    )}
+                    {assistantResponse.intentId && (
+                      <span className="assistant-intent">{assistantResponse.intentId}</span>
+                    )}
+                  </span>
+                </div>
+                <p className="assistant-response-text">
+                  {isAr ? assistantResponse.messageAr : assistantResponse.messageEn}
+                </p>
+                {assistantSource === 'server_ai' && (
+                  <p className="assistant-response-note">{t('ritual.assistant.aiAnsweredNote')}</p>
+                )}
+                {assistantAiFallback && (
+                  <p className="assistant-response-note is-warn">{t('ritual.assistant.aiFallbackNote')}</p>
+                )}
+              </div>
+            )}
+
+            {/* Controlled Voice-Input Simulation Drawer (explicitly non-ASR per FR-014 & M3) */}
+            <div data-testid="simulated-voice-drawer" className="voice-drawer">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="voice-drawer-title">
+                  <Mic className="h-4 w-4" aria-hidden="true" />
+                  {t('ritual.assistant.voiceDrawerTitle')}
+                </span>
+                <span className="non-asr-badge">
+                  <ShieldAlert className="h-3.5 w-3.5" aria-hidden="true" />
+                  {t('ritual.disclaimers.nonAsr')}
+                </span>
+              </div>
+              <p className="voice-drawer-hint">{t('ritual.assistant.voiceDrawerHint')}</p>
+              <div className="voice-chip-row">
+                {SIMULATED_VOICE_PHRASES.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    data-testid={`voice-chip-${item.id}`}
+                    onClick={() => {
+                      setAssistantQuery(item.phrase);
+                      void runAssistantQuery(item.phrase);
+                    }}
+                    className={`voice-chip ${item.category === 'supported' ? '' : 'is-refusal'}`}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </section>
+
+          {/* Feature 002 US2: Six Large Accessible Quick Contextual Controls (FR-013) */}
+          <section className="panel-card quick-card">
+            <div className="panel-head">
+              <div>
+                <h3>{t('watch.quickControlsTitle')}</h3>
+                <p>{t('watch.quickControlsHint')}</p>
+              </div>
+              <div className="pathway-pills" role="group" aria-label={t('watch.pathwayLabel')}>
+                {PATHWAY_OPTIONS.map((p) => (
+                  <button
+                    key={p}
+                    type="button"
+                    aria-pressed={pathwayType === p}
+                    onClick={() => {
+                      setPathwayType(p);
+                      resetLocalRitual(watchId, p);
+                    }}
+                    className={`pathway-pill ${pathwayType === p ? 'is-active' : ''}`}
+                  >
+                    {t(`ritual.pathway.${p}`)}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="quick-grid">
+              {quickButtons.map(({ key, label, icon: Icon, tone }) => (
+                <button
+                  key={key}
+                  type="button"
+                  data-testid={`quick-btn-${key}`}
+                  onClick={() => handleQuickInteraction(key)}
+                  className={`quick-action is-${tone}`}
+                >
+                  <span className="quick-action-icon"><Icon className="h-5 w-5" aria-hidden="true" /></span>
+                  <span className="quick-action-label">{label}</span>
+                </button>
+              ))}
+            </div>
+
+            {/* Local Neutral Audio Cue & Distinct Haptic Indicator */}
+            {(lastAudioCue || lastHaptic) && (
+              <div className="watch-feedback-row">
+                {lastAudioCue && (
+                  <span className="watch-feedback-item" data-testid="watch-audio-cue-badge">
+                    <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span className="font-semibold">{t('ritual.audio.cueLabel')}:</span>
+                    <span className="font-mono text-[11px]">{lastAudioCue.clipKeys.join(' + ')}</span>
+                    <span className="watch-feedback-tag">
+                      {lastAudioCue.uiLabelBadge ?? lastAudioCue.blockedReason}
+                    </span>
+                  </span>
+                )}
+                {lastHaptic && (
+                  <span className="watch-feedback-item ms-auto" data-testid="watch-haptic-badge">
+                    <Vibrate className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span className="font-semibold">{t('ritual.audio.hapticLabel')}:</span>
+                    <span>{t(`ritual.audio.haptic.${lastHaptic.pattern}`)}</span>
+                  </span>
+                )}
+              </div>
+            )}
+
+            {guideReferralNotice && (
+              <div role="status" data-testid="watch-guide-referral-notice" className="watch-referral-notice">
+                <UserCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>{guideReferralNotice}</span>
+              </div>
+            )}
+          </section>
+
+          {/* Feature 002 US3: Dual-Mode Offline Watch Map Toggle (FR-015–FR-018, SC-007) */}
+          <section className="panel-card map-card">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <button
+                type="button"
+                data-testid="watch-map-toggle"
+                onClick={toggleOnDemandMap}
+                className={`watch-map-toggle ${mapRuntime.mode === 'on_demand_map' ? 'is-open' : ''}`}
+              >
+                <MapIcon className="h-4 w-4" aria-hidden="true" />
+                {mapRuntime.mode === 'on_demand_map' ? t('ritual.map.closeMap') : t('ritual.map.onDemandToggle')}
+              </button>
+              <span className="map-mode-meta">
+                {t('watch.mapMode')}: {mapRuntime.mode} · {t('watch.continuousPositioning')}: {mapRuntime.continuousMapPositioningActive ? t('watch.enabled') : t('watch.disabled')}
+              </span>
+            </div>
+
+            {mapRuntime.mode === 'on_demand_map' && (
+              <div
+                data-testid="watch-ondemand-map-container"
+                onPointerDown={() => setMapRuntime((rt) => recordMapInteraction(rt, simNow))}
+                className="space-y-2 pt-3"
+              >
+                <div data-testid="watch-map-sim-disclaimer" className="watch-map-disclaimer">
+                  {t('ritual.map.simulationDisclaimer')}
+                </div>
+                <OfflineMapView
+                  route={state?.storedRoutes.find((item) => item.id === state.activeRouteId)?.waypoints ?? []}
+                  watches={
+                    state
+                      ? [
+                          {
+                            id: state.watchId,
+                            pool_status: 'assigned',
+                            current_hotel_id: null,
+                            last_lat: state.position.lat,
+                            last_lon: state.position.lon
+                          }
+                        ]
+                      : []
+                  }
+                />
+              </div>
+            )}
+          </section>
+
+          {/* Feature 002 US1/US2: Deterministic Ritual Guidance Panel */}
+          <div className="watch-panel-slot">
+            <RitualGuidancePanel
+              ritualState={ritualState}
+              contentPackage={DRAFT_HAJJ_UMRAH_PACKAGE}
+              allowedNextStages={allowedNextStages}
+              onConfirmStep={handleConfirmStep}
+              onReverseLastConfirmation={handleReverseLastConfirmation}
+              onRequestGuideReferral={handleRequestGuideReferral}
+              onSpeakCurrentStage={speakCurrentRitualInstruction}
+              guidanceText={isAr ? currentStageGuidance.ar : currentStageGuidance.en}
+              reversalBlockedMessage={reversalBlockedMessage}
+            />
           </div>
+
+          {/* Ported standalone prototype: guided pilgrim scenario with route sketch, Ihram reminders & Arabic narration */}
+          <GuidedPilgrimJourney onSpeak={speakArabicText} />
+
         </div>
-      </section>
+      </div>
     </div>
   );
 }

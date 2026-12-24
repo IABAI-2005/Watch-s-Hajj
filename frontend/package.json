@@ -13,6 +13,7 @@
     "test:e2e:map-gate": "playwright test e2e/map-gate.spec.ts"
   },
   "dependencies": {
+    "@fontsource/ibm-plex-sans-arabic": "^5.3.1",
     "@fontsource/inter": "^5.1.1",
     "@fontsource/noto-sans-arabic": "^5.1.1",
     "@spw/watch-core": "0.1.0",

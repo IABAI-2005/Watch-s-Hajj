@@ -5,7 +5,10 @@ import { seedDatabase, DEMO_PASSWORD } from '../src/db/seed.ts';
 import type { AppConfig } from '../src/config.ts';
 import { buildApp, type RouteRegistrar } from '../src/server.ts';
 
-export async function createTestApp(extraRoutes: RouteRegistrar[] = []) {
+export async function createTestApp(
+  extraRoutes: RouteRegistrar[] = [],
+  configOverrides: Partial<AppConfig> = {}
+) {
   const fieldEncKey = crypto.randomBytes(32);
   const config: AppConfig = {
     port: 0,
@@ -14,7 +17,8 @@ export async function createTestApp(extraRoutes: RouteRegistrar[] = []) {
     dbPath: ':memory:',
     mapDataDir: 'data/map',
     jwtSecret: crypto.randomBytes(32).toString('base64'),
-    fieldEncKey
+    fieldEncKey,
+    ...configOverrides
   };
   const db = openDatabase(':memory:');
   applySchema(db);
