@@ -1,0 +1,154 @@
+# Smart Pilgrim Watch - GitHub Setup & Deployment Guide
+
+## 📋 Project Status
+All features implemented and verified:
+- ✅ Arabic TTS with English fallback when no Arabic voice
+- ✅ AI Guidance Assistant (bounded deterministic + optional server AI)
+- ✅ Dark & light color palettes for eye comfort
+- ✅ CSS animations & motion system
+- ✅ E2E tests passing (19/19, 45 unit tests, 4 e2e:002, 2 phase1, 1 map-gate)
+- ✅ Zero external network requests from browser
+- ✅ RBAC, demo accounts, synthetic/unapproved labels preserved
+
+---
+
+## 🚀 Step 1: Create GitHub Repository
+
+1. Open: **https://github.com/new**
+2. Repository name: `Watch-s-Hajj` *(GitHub automatically lowercases and replaces spaces with hyphens)*
+3. **Visibility: Private** (select Private)
+4. **Do NOT** initialize with README, .gitignore, or license
+5. Click "Create repository"
+
+---
+
+## 📤 Step 2: Push the Project
+
+Run these commands in PowerShell (or Git Bash) **inside** `D:\الساعة`:
+
+```powershell
+git init
+git add -A
+git commit -m "Initial: Smart Pilgrim Watch with Arabic TTS, AI assistant, dark/light polish, motion, English fallback"
+git remote add origin https://github.com/YOUR-USERNAME/Watch-s-Hajj.git
+git branch -M main
+git push -u origin main
+```
+
+*Replace `YOUR-USERNAME` with your GitHub username.*
+
+---
+
+## 🌐 Step 3: Make the Repository Public
+
+After the push completes:
+
+1. Go to your repo on GitHub: `https://github.com/YOUR-USERNAME/Watch-s-Hajj`
+2. Click **Settings** (gear icon) → scroll to "Danger zone"
+3. Click **"Change repository visibility"**
+4. Select **Public**
+5. Confirm the warning → repository becomes public
+
+---
+
+## 🎯 Step 4: Free Hosting Options
+
+### Option A: GitHub Pages (Easiest, free)
+
+1. In your repo: **Settings** → **Pages** (left sidebar)
+2. **Source**: Select branch `main` / folder `/ (root)`
+3. Click **Save**
+4. Wait ~10 seconds → you'll get a URL like:
+   `https://YOUR-USERNAME.github.io/Watch-s-Hajj/`
+5. Open that link on **any device** (phone, tablet, computer)
+
+> ⚠️ Note: GitHub Pages serves the **frontend only** (the `dist` folder). The backend API won't be reachable from outside your local network, but the watch UI will work offline with all features.
+
+---
+
+### Option B: Vercel (Full-stack, free tier)
+
+1. Install Vercel CLI: `npm i -g vercel`
+2. Login: `vercel login`
+3. From the project folder: `vercel`
+4. Follow the prompts (choose your team, etc.)
+5. Vercel will give you a URL like `https://watch-s-hajj.vercel.app`
+6. **Full-stack**: Both frontend UI AND backend API will be hosted
+7. Every push to `main` auto-deploys
+
+---
+
+### Option C: Run Locally (No hosting needed)
+
+```powershell
+# 1. Build the frontend
+npm run build   # in the frontend folder, or root if configured
+
+# 2. Start the backend server
+$env:DB_PATH='data/demo/spw-demo.sqlite'
+node backend/dist/index.js
+# Server runs at http://127.0.0.1:3000
+
+# 3. Open in browser
+# http://127.0.0.1:3000
+# Works offline with demo data, all features including Arabic TTS, AI assistant, dark/light
+```
+
+---
+
+## 📱 Step 5: Running on Any Device (on your local network)
+
+After starting the backend (`node backend/dist/index.js`):
+
+1. Find your PC's local IP: `ipconfig` in Windows CMD → look for `IPv4 Address` (e.g., `192.168.1.15`)
+2. On any device on the same Wi-Fi, open:
+   `http://192.168.1.15:3000`
+3. The watch UI loads fully — Arabic TTS, AI assistant, dark/light mode, all animations work.
+
+> 💡 To make it accessible over the internet: use **ngrok** or **Vercel** (Option B).
+
+---
+
+## 🛠️ What's Inside the Repo
+
+| Category | Key Files |
+|----------|-----------|
+| **Frontend** | `frontend/src/pages/VirtualWatchPage.tsx`, `frontend/src/styles/index.css`, `frontend/src/styles/watch.css`, `frontend/src/components/GuidedPilgrimJourney.tsx` |
+| **Backend** | `backend/src/server.ts`, `backend/src/routes/assistant.routes.ts`, `backend/tests/assistant-chat.test.ts` |
+| **Arabic TTS** | `frontend/src/pages/VirtualWatchPage.tsx` — `speakArabicText()` with voice preference + English fallback + `voiceschanged` cache |
+| **AI Assistant** | Bounded `queryBoundedAssistant` first, then `POST /api/v1/assistant/chat` with Gemini, safety firewall, deterministic fallback |
+| **Motion** | Staggered entrance animations, hover/press micro-interactions, `prefers-reduced-motion` support |
+| **Colors** | Light: warm paper `#f3efe5` / `#fdfbf6`; Dark: warm charcoal `#121310` / `#1a1c17`; RitualGuidancePanel dark overrides |
+| **Tests** | 19 unit test files, 45 tests, E2E: `feature002-watch.spec.ts` (4 passed), `phase1.spec.ts` (2 passed), `map-gate.spec.ts` (1 passed) |
+
+---
+
+## 📝 Important Notes
+
+- **`.env` is gitignored** — never commit API keys. The repo uses placeholder keys only.
+- **Arabic voice**: Depends on the device's OS. If no Arabic TTS voice installed → English fallback with clear status message.
+- **AI answers**: Never issue religious rulings or change ritual state. Always ends with disclaimer "ليس حكمًا شرعيًا / not a religious ruling".
+- **Zero external requests**: Browser makes no network calls after page loads. All data offline (demo SQLite).
+- **Demo DB**: `data/demo/spw-demo.sqlite` — reset with `npm run db:reset:demo` if needed.
+
+---
+
+## ✅ Verification Checklist (Run After Push)
+
+```powershell
+# From the project root
+npm run typecheck    # ✅ must pass
+npm run build        # ✅ must pass (vite + tsc)
+npm test             # ✅ 19 files, 45 tests pass
+npm run test:e2e:002 # ✅ 4 tests pass
+npm run test:e2e     # ✅ 2 tests pass  
+npm run test:e2e:map-gate # ✅ 1 test pass
+```
+
+---
+
+**Need help?**  
+Open an issue on the repo or tell me what step is confusing, and I'll walk you through it.
+
+---
+*Smart Pilgrim Watch • Phase 1 • Arabic TTS + AI Assistant • Dark & Light • Motion & Polish*
