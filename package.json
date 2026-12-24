@@ -1,0 +1,28 @@
+{
+  "name": "smart-pilgrim-watch",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Smart Pilgrim Watch — Phase 1 Software-Only Simulation Platform",
+  "workspaces": [
+    "packages/watch-core",
+    "backend",
+    "frontend"
+  ],
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "scripts": {
+    "dev": "npm --workspace=backend run dev",
+    "dev:frontend": "npm --workspace=frontend run dev",
+    "build": "npm --workspace=packages/watch-core run build && npm --workspace=frontend run build && npm --workspace=backend run build",
+    "start": "npm --workspace=backend run start",
+    "db:seed": "npm --workspace=backend run db:seed",
+    "db:reset:demo": "node --experimental-strip-types scripts/reset-demo-db.mjs",
+    "test": "npm --workspace=packages/watch-core run test && npm --workspace=backend run test",
+    "typecheck": "npm --workspace=packages/watch-core run typecheck && npm --workspace=backend run typecheck && npm --workspace=frontend run typecheck",
+    "test:e2e": "npm --workspace=frontend run test:e2e",
+    "test:e2e:002": "npm --workspace=frontend run test:e2e:002",
+    "test:e2e:map-gate": "npm --workspace=frontend run test:e2e:map-gate",
+    "map:verify": "node --experimental-strip-types scripts/verify-map.ts"
+  }
+}

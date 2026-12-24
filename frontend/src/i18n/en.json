@@ -1,0 +1,391 @@
+{
+  "appTitle": "Smart Pilgrim Watch",
+  "appSubtitle": "Phase 1 Software-Only Simulation Platform (Synthetic Data Only)",
+  "app": {
+    "shortLabel": "Local simulation",
+    "workspace": "WORKSPACE",
+    "lightMode": "Light mode",
+    "darkMode": "Dark mode",
+    "syntheticDemo": "Synthetic demo data",
+    "resetDemo": "Reset demo data",
+    "resettingDemo": "Resetting demo…",
+    "resetConfirm": "Reset the isolated demo database to its original synthetic data? This clears demo changes and history.",
+    "resetError": "The demo database could not be reset. Check that the local demo server is running."
+  },
+  "roles": {
+    "operations_room_operator": "Operations room",
+    "system_admin": "System administrator",
+    "ministry_viewer": "Ministry viewer",
+    "group_supervisor": "Group supervisor",
+    "hotel_inventory_staff": "Hotel inventory",
+    "hotel_operations_staff": "Hotel operations"
+  },
+  "login": {
+    "title": "Sign In",
+    "username": "Username",
+    "password": "Password",
+    "submit": "Sign In",
+    "error": "Invalid credentials",
+    "demoHint": "Select an account to fill its demo credentials.",
+    "storyTitle": "One clear view of the pilgrim journey.",
+    "storyBody": "Exercise virtual watches, hotel workflows, and ministry operations in a local software simulation.",
+    "syntheticNotice": "Software simulation · synthetic records · no live watch connection",
+    "workflowLabel": "Role access, virtual watches, alerts, and hotel support",
+    "panelIntro": "Use a seeded account to explore the project.",
+    "demoHeading": "Try a demo role",
+    "workflow": {
+      "accounts": "Role access",
+      "watches": "Virtual watches",
+      "alerts": "Alerts",
+      "hotels": "Hotel support"
+    },
+    "demo": {
+      "operations": "Operations room",
+      "admin": "Access and audit",
+      "viewer": "Aggregate reports",
+      "supervisor": "Assigned groups",
+      "inventory": "Al-Noor · inventory",
+      "monitoring": "Al-Safwa · monitoring",
+      "emergency": "Al-Haramain · SOS",
+      "account": {
+        "ops": "OPS — Ministry Operations Room",
+        "admin": "ADM — System Administrator",
+        "viewer": "MV — Ministry Viewer",
+        "supervisor": "GS — Group Supervisor",
+        "inventory": "HIS — Al-Noor",
+        "monitoring": "HOS — Al-Safwa",
+        "emergency": "HOS — Al-Haramain"
+      },
+      "preview": {
+        "operations": "Follow pilgrim movement and alerts from operations",
+        "admin": "Manage system access and readiness",
+        "viewer": "Review ministry level aggregate indicators",
+        "supervisor": "Follow your group and its journey stages",
+        "inventory": "Manage watches and hotel inventory",
+        "monitoring": "Monitor hotel operations and device health",
+        "emergency": "Receive and follow hotel emergency alerts"
+      }
+    }
+  },
+  "nav": {
+    "watch": "Virtual Watch",
+    "simulator": "Scenario Simulator",
+    "ministry": "Ministry Dashboard",
+    "hotel": "Hotel Dashboard",
+    "logout": "Sign Out"
+  },
+  "clock": {
+    "label": "Sim Clock",
+    "paused": "Paused",
+    "pause": "Pause",
+    "resume": "Resume",
+    "step1m": "+1m",
+    "step5m": "+5m",
+    "step1d": "+1d",
+    "readOnly": "Read-only",
+    "showControls": "Controls",
+    "hideControls": "Hide controls",
+    "updateError": "Clock update failed. Try again."
+  },
+  "watch": {
+    "title": "Virtual Watch UI",
+    "voiceSpeak": "Play Arabic direction",
+    "voiceAutoOn": "Automatic Arabic guidance is on",
+    "voiceAutoOff": "Enable automatic Arabic guidance",
+    "voiceSpeaking": "Playing Arabic guidance…",
+    "voiceFinished": "Arabic guidance finished.",
+    "voiceUnsupported": "Speech playback is unavailable in this browser.",
+    "voiceError": "Could not play speech. Check browser audio settings.",
+    "offlineToggle": "Offline Mode",
+    "connected": "Connected",
+    "offline": "Offline",
+    "holdSos": "HOLD 3s FOR SOS",
+    "sosActive": "SOS ACTIVE — Help Requested",
+    "sosNoCancel": "SOS cannot be cancelled from the watch. Awaiting human responder closure.",
+    "lowBattery": "Low Battery",
+    "outdatedRoute": "Outdated Route — Sync Required",
+    "deviated": "Off Route",
+    "deviatedPending": "Checking Deviation...",
+    "navigating": "On Route",
+    "idle": "Standing by",
+    "sleep": "Sleep mode",
+    "sos_active": "SOS active",
+    "low_battery": "Low battery",
+    "queuedPackets": "Queued Packets",
+    "forward": "Go Forward",
+    "left": "Turn Left",
+    "right": "Turn Right",
+    "turn_around": "Turn Around",
+    "arrived": "Arrived",
+    "no_route": "No Route Loaded",
+    "stateEpoch": "State version",
+    "distanceToNext": "Distance to next step",
+    "distanceFromRoute": "Distance from route",
+    "batteryControl": "Battery",
+    "dropBattery": "Drop to 15%",
+    "chargeBattery": "Charge to 85%",
+    "fieldIoT": "Field events",
+    "mapMode": "Map mode",
+    "continuousPositioning": "Continuous positioning",
+    "enabled": "On",
+    "disabled": "Off",
+    "watchId": "Watch ID",
+    "vibrate": "Vibration",
+    "sound": "Audio Cue",
+    "stepAlong": "Step Along Route",
+    "stepOff": "Step 35m Off Route",
+    "syncFromServer": "Sync State",
+    "flushQueue": "Retry Queue"
+  },
+  "alerts": {
+    "title": "Alerts Queue",
+    "sos": "SOS",
+    "off_route": "Off Route",
+    "low_battery": "Low Battery",
+    "lost_connection": "Lost Connection",
+    "acknowledge": "Acknowledge",
+    "escalate": "Escalate to Tier 2",
+    "takeover": "Tier 2 Takeover",
+    "resolve": "Resolve",
+    "falseAlarm": "False Alarm",
+    "empty": "No alerts",
+    "owner": "Owner",
+    "reasonPrompt": "Enter audit-logged reason/note:"
+  },
+  "notifications": {
+    "title": "Notification Log (Simulated SMS / Push / Voice)",
+    "empty": "No notifications yet"
+  },
+  "hotel": {
+    "title": "Adaptive Modular Hotel Dashboard",
+    "tabInventory": "Inventory & Lifecycle",
+    "tabMonitoring": "Monitoring",
+    "tabSos": "SOS Response",
+    "tabMap": "Offline Map",
+    "assignPilgrim": "Issue to Guest",
+    "returnWatch": "Return (Step 1)",
+    "completeReset": "Complete Clean & Wipe",
+    "keepTransfer": "Keep-the-Watch",
+    "maintenance": "Flag Maintenance",
+    "returnToPool": "Return to Pool",
+    "routeSync": "Route Sync",
+    "hasData": "Has Data",
+    "wiped": "Wiped"
+  },
+  "ministry": {
+    "title": "Ministry Oversight & Administration",
+    "tabOps": "Operations",
+    "tabMedical": "Medical (OPS Only)",
+    "tabTracks": "Historical Tracks (OPS Only)",
+    "tabReports": "Daily Reports",
+    "tabAdmin": "Admin / PDPL / Audit",
+    "exportCsv": "Export CSV",
+    "noPii": "Aggregate metrics only — Zero PII",
+    "toggleConsent": "Toggle Consent",
+    "revokeConsent": "Revoke Consent",
+    "anonymize": "Anonymize (PDPL)",
+    "retentionCandidates": "Retention Candidates",
+    "readMedical": "Read medical record",
+    "readTracks": "Read tracks",
+    "grantConsent": "Grant consent",
+    "auditLog": "Audit log",
+    "pilgrimId": "Pilgrim ID"
+  },
+  "simulator": {
+    "title": "Scenario Simulator",
+    "description": "Run a repeatable synthetic journey and inspect the telemetry outcome.",
+    "scenarioTitle": "50-pilgrim lossless run",
+    "scenarioDescription": "Exercises offline retries, route deviation, and SOS events against the simulation API.",
+    "run50": "Run 50-pilgrim scenario",
+    "running": "Running...",
+    "summary": "Simulation results",
+    "resultsNote": "Synthetic data · software simulation",
+    "clear": "Clear results",
+    "errorTitle": "Scenario could not finish",
+    "retryHint": "Refresh the page to sync current watch state, then try again.",
+    "networkError": "The server could not be reached. Check that the local API is running, then try again.",
+    "metrics": {
+      "pilgrimCount": "Pilgrims in scenario",
+      "emittedCount": "Events emitted",
+      "ingestedCount": "Events received",
+      "deduplicatedCount": "Retries deduplicated",
+      "sosTriggered": "SOS events",
+      "offRouteTriggered": "Off-route events",
+      "duplicateRetriesSimulated": "Retry events sent",
+      "elapsedTickMs": "Scenario generation (ms)",
+      "totalIngestMs": "API ingest time (ms)"
+    }
+  },
+  "map": {
+    "outsideCoverage": "Outside offline coverage",
+    "missingDataset": "Offline map dataset not installed in data/map/ (UNVERIFIED external gate — see data/PRE-DEMO-GATES.md).",
+    "attributionPrefix": "Map Attribution"
+  },
+  "common": {
+    "navigation": "Main navigation",
+    "loading": "Loading...",
+    "refresh": "Refresh",
+    "save": "Save",
+    "cancel": "Cancel",
+    "status": "Status",
+    "role": "Role",
+    "hotel": "Hotel",
+    "actions": "Actions"
+  },
+  "ritual": {
+    "title": "Ritual Guidance",
+    "pathway": {
+      "umrah": "Umrah",
+      "hajj_tamattu": "Hajj Tamattu",
+      "hajj_qiran": "Hajj Qiran",
+      "hajj_ifrad": "Hajj Ifrad"
+    },
+    "badge": {
+      "draft_synthetic": "DRAFT / SYNTHETIC — Not Scholarly Approved",
+      "scholarly_approved": "Scholarly Approved"
+    },
+    "status": {
+      "currentStage": "Current Stage",
+      "allowedNext": "Permitted Next Steps",
+      "confirmedCount": "Confirmed Steps",
+      "uncertain": "Uncertain — Guide Review Recommended",
+      "noNextStages": "Journey pathway complete (awaiting confirmation if pending)."
+    },
+    "confirm": {
+      "completed": "I Completed This Step",
+      "notCompleted": "Not Completed",
+      "notSure": "I Am Not Sure",
+      "reverseLast": "Undo Last Confirmation",
+      "reverseHint": "Available only for the most recently confirmed step within the configured correction window (120 s default) when no dependent step has occurred.",
+      "reverseBlocked": "Direct reversal is blocked. Please consult an authorized religious guide or OPS."
+    },
+    "conflict": {
+      "title": "Possible Sequence Conflict",
+      "noRulingNotice": "This watch never issues independent religious rulings or marks rituals complete from GPS alone."
+    },
+    "exceptions": {
+      "title": "Informational Notes (Elderly / Assistance)",
+      "neverAutoApplied": "Never applied automatically — refer uncertain or disputed cases to an authorized guide."
+    },
+    "quick": {
+      "whereAmI": "Where am I?",
+      "nextStep": "What is the next step?",
+      "repeatInstructions": "Repeat the instructions",
+      "completedStep": "I completed this step",
+      "notSure": "I am not sure",
+      "needHelp": "I need help"
+    },
+    "guideReferral": {
+      "button": "Request Authorized Guide Referral",
+      "prompt": "Refer to an authorized religious guide for assistance."
+    },
+    "map": {
+      "onDemandToggle": "Open Offline Map",
+      "closeMap": "Return to Simple View",
+      "simulationDisclaimer": "Web simulation only — does not prove physical watch battery, thermal, storage, or rendering performance."
+    },
+    "provisioning": {
+      "title": "Hotel Provisioning Channel",
+      "selectTemplate": "Select Approved Journey Template",
+      "initiate": "Provision Watch",
+      "watchLabel": "Watch",
+      "activeGuestLabel": "Active Guest",
+      "languageLabel": "Language",
+      "audioVolumeLabel": "Audio Volume (%)",
+      "accessibilityContrastLabel": "Accessibility Contrast",
+      "guestFallback": "Guest",
+      "provisionedSuccess": "Provisioned {{watchId}} via Hotel Provisioning Channel",
+      "provisionFailed": "Provisioning failed",
+      "jobsTitle": "Provisioning Jobs ({{count}})"
+    },
+    "handoff": {
+      "title": "Mandatory Handoff Disposition",
+      "resolvedWithAssistance": "Resolved with assistance",
+      "handedOver": "Handed over to authorized guide or OPS",
+      "unresolvedEscalated": "Unresolved and formally escalated",
+      "requiredNotice": "Open guide referral or sequence conflict alerts must have an explicit disposition before Watch Return.",
+      "dispositionLabel": "Disposition",
+      "transferredToLabel": "Transferred To",
+      "roleOps": "operations_room_operator (OPS)",
+      "roleGs": "group_supervisor (GS)",
+      "noteLabel": "Mandatory Note",
+      "notePlaceholder": "Record explicit handoff / resolution details...",
+      "noteRequiredError": "Disposition note is required.",
+      "submitFailed": "Failed to record disposition"
+    },
+    "gates": {
+      "header": "External Readiness Gates — Technical Completion (Software Simulation) ≠ Production Readiness",
+      "badge": "5 / 5 OPEN / UNVERIFIED",
+      "statusOpen": "OPEN / UNVERIFIED",
+      "gate1": "Qualified Scholarly Approval (Rules, Templates & Religious Audio)",
+      "gate2": "Verified Offline Makkah Map Source, License & Physical Watch Rendering",
+      "gate3": "Formal Saudi PDPL Legal Review (Controller Split & Retention)",
+      "gate4": "Hardware Lab & Field Validation (Battery, Thermal, Audio, Experimental ASR)",
+      "gate5": "Saudi Communications & CST Regulatory Approvals (Radio Selection)"
+    },
+    "alerts": {
+      "title": "Journey Alerts — Guide Referral & Sequence Conflicts ({{count}})",
+      "policyHint": "guide_referral: 10m single escalation · conflict: manual only",
+      "empty": "No active or recent journey alerts.",
+      "acknowledge": "Acknowledge",
+      "escalate": "Escalate",
+      "escalateNote": "Manual escalation",
+      "disposition": "Disposition / Handoff",
+      "actionFailed": "Action failed"
+    },
+    "hos": {
+      "tabTitle": "Journey Operations",
+      "panelTitle": "Active Hotel Journeys — Exclusive Operational Allowlist ({{count}})",
+      "empty": "No active journeys for this hotel.",
+      "toggleLocale": "Toggle Locale",
+      "operationalSync": "Operational Sync",
+      "routeId": "Route ID",
+      "assemblyPoint": "Assembly Point",
+      "volumePct": "Volume (%)",
+      "visualMode": "Visual Mode",
+      "saveAllowlist": "Save Allowlist",
+      "updatedSuccess": "Updated operational allowlist for {{journeyId}}",
+      "updateFailed": "Update failed"
+    },
+    "ministry": {
+      "packagesTitle": "Ritual Packages ({{pkgCount}}) & Journey Templates ({{tplCount}})",
+      "packagesEmpty": "No ritual content packages loaded.",
+      "benchmarkTitle": "Assistant Benchmark (40 / 20 / 15)",
+      "benchmarkRun": "Evaluate Benchmark",
+      "benchmarkRunning": "Running...",
+      "benchmarkError": "Benchmark error"
+    },
+    "disclaimers": {
+      "nonAsr": "SIMULATED INPUT — NOT VALIDATED ARABIC ASR",
+      "benchmarkOnly": "Initial synthetic simulation fixtures only — not statistical proof of real-world AI reliability or production readiness."
+    },
+    "assistant": {
+      "title": "Bounded Arabic Assistant (Offline)",
+      "toggleLabel": "Enable Bounded Assistant",
+      "toggleEnabled": "Enabled (closed-domain, no rulings)",
+      "toggleDisabled": "Disabled — deterministic fallback active",
+      "fallbackBanner": "Assistant is disabled. The watch continues seamlessly via the deterministic Ritual Rules Engine, quick buttons, neutral UI audio, and SOS offline.",
+      "placeholder": "Type a question or pick a simulated phrase...",
+      "askButton": "Ask",
+      "emptyError": "Please enter a query first.",
+      "voiceDrawerTitle": "Controlled Voice-Input Simulation Drawer",
+      "voiceDrawerHint": "Predefined Arabic workflow-test phrases only — fed locally to the bounded assistant with zero network calls or real ASR.",
+      "outcome": {
+        "answered": "Answered from template",
+        "refused_ruling": "Refused: no religious rulings",
+        "refused_mutation": "Refused: no state mutation",
+        "guide_referral": "Referred to authorized guide",
+        "assistant_unavailable_deterministic_fallback": "Deterministic fallback"
+      }
+    },
+    "audio": {
+      "cueLabel": "Local neutral UI cue",
+      "hapticLabel": "Haptic",
+      "haptic": {
+        "short_confirm": "Short confirm pulse",
+        "double_alert": "Double alert pulse",
+        "guide_referral": "Guide referral pattern"
+      }
+    }
+  }
+}

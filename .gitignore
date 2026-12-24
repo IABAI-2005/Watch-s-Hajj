@@ -1,0 +1,34 @@
+# Dependencies
+node_modules/
+
+# Build outputs
+dist/
+build/
+
+# Runtime & secrets (never commit)
+.env
+.env.*
+!.env.example
+data/*
+!data/map/
+data/map/*
+!data/map/**
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+
+# Logs & temp
+*.log
+*.tmp
+*.swp
+
+# Test artifacts
+coverage/
+test-results/
+playwright-report/
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

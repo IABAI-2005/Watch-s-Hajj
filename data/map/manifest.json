@@ -1,0 +1,12 @@
+{
+  "source": "Geofabrik GCC States OpenStreetMap extract, clipped locally to the Makkah region",
+  "license": "OpenStreetMap data: ODbL 1.0; OpenMapTiles generated vector tiles: CC-BY 4.0",
+  "attribution": "© OpenMapTiles © OpenStreetMap contributors",
+  "bounds": [39.66, 21.24, 40.08, 21.54],
+  "minZoom": 8,
+  "maxZoom": 16,
+  "areas": ["haram", "mina", "arafat", "muzdalifah"],
+  "verifiedDate": "2026-12-23",
+  "verified": false,
+  "verificationNote": "Dataset built and packaged locally. Render coverage and route alignment still require visual QA and qualified mapping review before any real navigation use."
+}
