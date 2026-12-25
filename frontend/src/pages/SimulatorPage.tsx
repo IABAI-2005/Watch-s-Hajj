@@ -48,7 +48,7 @@ export function SimulatorPage() {
   };
 
   return (
-    <div className="simulator-page space-y-5">
+    <div className="simulator-page space-y-5 stagger-enter">
       <div className="page-heading-row">
         <div className="page-heading-copy">
           <span className="page-heading-icon"><Activity size={20} aria-hidden="true" /></span>

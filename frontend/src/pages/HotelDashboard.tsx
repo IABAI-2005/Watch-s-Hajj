@@ -124,7 +124,7 @@ export function HotelDashboard({ user }: { user: AuthUser }) {
   });
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 stagger-enter">
       <div className="page-heading-row">
         <div className="page-heading-copy">
           <span className="page-heading-icon"><Building2 size={20} aria-hidden="true" /></span>

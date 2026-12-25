@@ -2,7 +2,26 @@ import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Download, Shield } from 'lucide-react';
 import { apiFetch, ApiError, type AuthUser } from '../api/client.ts';
+import { STATIC_DEMO_MODE } from '../api/mode.ts';
 import { useEventStream } from '../api/useEventStream.ts';
+
+/** Static demo has no server-side export endpoint, so build the CSV in the browser. */
+function downloadCsv(filename: string, rows: Array<Record<string, unknown>>): void {
+  if (rows.length === 0) return;
+  const headers = Object.keys(rows[0]);
+  const escape = (value: unknown) => {
+    const text = value == null ? '' : String(value);
+    return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  };
+  const csv = [headers.join(','), ...rows.map((row) => headers.map((h) => escape(row[h])).join(','))].join('\n');
+  const blob = new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
 import { OfflineMapView } from '../components/OfflineMapView.tsx';
 import { AlertQueue, type AlertItem } from '../components/AlertQueue.tsx';
 import { NotificationLogPanel, type NotificationItem } from '../components/NotificationLogPanel.tsx';
@@ -145,7 +164,7 @@ export function MinistryDashboard({ user }: { user: AuthUser }) {
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 stagger-enter">
       <div className="page-heading-row">
         <div className="page-heading-copy">
           <span className="page-heading-icon"><Shield size={20} aria-hidden="true" /></span>
@@ -252,12 +271,22 @@ export function MinistryDashboard({ user }: { user: AuthUser }) {
               <h3 className="text-sm font-bold">{t('ministry.tabReports')}</h3>
               <p className="text-xs text-slate-500">{t('ministry.noPii')}</p>
             </div>
-            <a
-              href="/api/v1/reports/daily/export"
-              className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium hover:bg-slate-50"
-            >
-              <Download className="h-3.5 w-3.5" /> {t('ministry.exportCsv')}
-            </a>
+            {STATIC_DEMO_MODE ? (
+              <button
+                type="button"
+                onClick={() => downloadCsv('daily-report.csv', [report])}
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium hover:bg-slate-50"
+              >
+                <Download className="h-3.5 w-3.5" /> {t('ministry.exportCsv')}
+              </button>
+            ) : (
+              <a
+                href="/api/v1/reports/daily/export"
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium hover:bg-slate-50"
+              >
+                <Download className="h-3.5 w-3.5" /> {t('ministry.exportCsv')}
+              </a>
+            )}
           </div>
           <div className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
             {Object.entries(report).map(([k, v]) => (
@@ -288,12 +317,22 @@ export function MinistryDashboard({ user }: { user: AuthUser }) {
           <div className="rounded-xl border border-slate-200 bg-white p-4">
             <div className="mb-2 flex items-center justify-between">
               <h3 className="text-sm font-bold">{t('ministry.auditLog')} ({auditLogs.length})</h3>
-              <a
-                href="/api/v1/audit-logs/export"
-                className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1 text-xs font-medium hover:bg-slate-50"
-              >
-                <Download className="h-3.5 w-3.5" /> {t('ministry.exportCsv')}
-              </a>
+              {STATIC_DEMO_MODE ? (
+                <button
+                  type="button"
+                  onClick={() => downloadCsv('audit-logs.csv', auditLogs)}
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1 text-xs font-medium hover:bg-slate-50"
+                >
+                  <Download className="h-3.5 w-3.5" /> {t('ministry.exportCsv')}
+                </button>
+              ) : (
+                <a
+                  href="/api/v1/audit-logs/export"
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1 text-xs font-medium hover:bg-slate-50"
+                >
+                  <Download className="h-3.5 w-3.5" /> {t('ministry.exportCsv')}
+                </a>
+              )}
             </div>
             <div className="max-h-60 overflow-y-auto text-[11px]">
               {auditLogs.slice(0, 30).map((l) => (

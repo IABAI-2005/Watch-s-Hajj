@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { STATIC_DEMO_MODE } from './mode.ts';
 
 export interface StreamHandlers {
   onClockTick?: (data: { simNowMs: number; speedMultiplier: 1 | 10 | 60; isPaused: boolean }) => void;
@@ -15,6 +16,23 @@ export function useEventStream(enabled: boolean, handlers: StreamHandlers): void
 
   useEffect(() => {
     if (!enabled) return;
+
+    // Static demo: no server-sent events exist, so a local ticker keeps the
+    // simulation clock in the header moving exactly like the live SSE stream.
+    if (STATIC_DEMO_MODE) {
+      let cancelled = false;
+      const tick = async () => {
+        const { staticDemoClockSnapshot } = await import('../static/demoBackend.ts');
+        if (!cancelled) handlersRef.current.onClockTick?.(staticDemoClockSnapshot());
+      };
+      void tick();
+      const timer = window.setInterval(() => void tick(), 1000);
+      return () => {
+        cancelled = true;
+        window.clearInterval(timer);
+      };
+    }
+
     const es = new EventSource('/api/v1/stream', { withCredentials: true });
     const bind = (eventName: string, pick: () => ((data: never) => void) | undefined) => {
       const listener = (e: Event) => {

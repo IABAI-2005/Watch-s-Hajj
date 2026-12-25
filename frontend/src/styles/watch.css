@@ -2300,3 +2300,131 @@
   from { opacity: 0; }
   to { opacity: 1; }
 }
+
+/* ==========================================================================
+   Motion pass 2 — watch face, SOS ring, assistant choreography
+   Transform/opacity based; loops are switched off by prefers-reduced-motion.
+   ========================================================================== */
+
+/* Wearable drops onto the wrist instead of just fading in */
+.watch-device-shell {
+  animation: device-enter 520ms cubic-bezier(.2, .75, .25, 1) both;
+}
+@keyframes device-enter {
+  from { opacity: 0; transform: translateY(14px) scale(.97) rotateX(6deg); }
+  to { opacity: 1; transform: translateY(0) scale(1) rotateX(0); }
+}
+
+/* Direction cue nudges toward the next waypoint (data-direction set in JSX) */
+.watch-cue[data-direction="ahead"] .watch-cue-icon svg {
+  animation: cue-icon-in 300ms var(--ease-out) backwards, cue-nudge-ahead 2.4s var(--ease-in-out) 300ms infinite;
+}
+.watch-cue[data-direction="left"] .watch-cue-icon svg {
+  animation: cue-icon-in 300ms var(--ease-out) backwards, cue-nudge-left 2.4s var(--ease-in-out) 300ms infinite;
+}
+.watch-cue[data-direction="right"] .watch-cue-icon svg {
+  animation: cue-icon-in 300ms var(--ease-out) backwards, cue-nudge-right 2.4s var(--ease-in-out) 300ms infinite;
+}
+.watch-cue[data-direction="turn_around"] .watch-cue-icon svg {
+  animation: cue-icon-in 300ms var(--ease-out) backwards, cue-nudge-turn 2.6s var(--ease-in-out) 300ms infinite;
+}
+.watch-cue[data-direction="arrived"] .watch-cue-icon svg {
+  animation: cue-icon-in 300ms var(--ease-out) backwards, cue-nudge-arrived 2.6s var(--ease-in-out) 300ms infinite;
+}
+@keyframes cue-nudge-ahead {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-5px); }
+}
+@keyframes cue-nudge-left {
+  0%, 100% { transform: translateX(0); }
+  50% { transform: translateX(-5px); }
+}
+@keyframes cue-nudge-right {
+  0%, 100% { transform: translateX(0); }
+  50% { transform: translateX(5px); }
+}
+@keyframes cue-nudge-turn {
+  0%, 100% { transform: rotate(0); }
+  50% { transform: rotate(-20deg); }
+}
+@keyframes cue-nudge-arrived {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.1); }
+}
+
+/* SOS button radiates a quiet readiness ring until it is actually held/active */
+.watch-sos-btn::after {
+  position: absolute;
+  inset: 4px;
+  border: 1px solid rgba(255, 180, 172, .42);
+  border-radius: 11px;
+  content: "";
+  opacity: 0;
+  pointer-events: none;
+  animation: sos-ring 2.8s var(--ease-out) infinite;
+}
+.watch-sos-btn.is-active::after { content: none; }
+@keyframes sos-ring {
+  0% { transform: scale(.97); opacity: .75; }
+  70%, 100% { transform: scale(1.03); opacity: 0; }
+}
+
+/* Assistant: light sweep while thinking + staggered quick-prompt chips */
+.assistant-card.is-loading::after {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(115deg, transparent 35%, color-mix(in srgb, var(--gold) 9%, transparent) 50%, transparent 65%);
+  background-size: 220% 100%;
+  content: "";
+  pointer-events: none;
+  animation: card-sheen 1.6s linear infinite;
+}
+@keyframes card-sheen {
+  from { background-position: 160% 0; }
+  to { background-position: -60% 0; }
+}
+
+.assistant-prompt-chip { animation: fade-slide 240ms var(--ease-out) backwards; }
+.assistant-quick-chips .assistant-prompt-chip:nth-child(2) { animation-delay: 40ms; }
+.assistant-quick-chips .assistant-prompt-chip:nth-child(3) { animation-delay: 80ms; }
+.assistant-quick-chips .assistant-prompt-chip:nth-child(4) { animation-delay: 120ms; }
+
+.assistant-response {
+  animation: assistant-reveal 300ms var(--ease-out) backwards;
+}
+@keyframes assistant-reveal {
+  from { opacity: 0; transform: translateY(8px) scale(.99); filter: blur(3px); }
+  to { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); }
+}
+
+/* Tactile lift on the device controls */
+@media (hover: hover) and (pointer: fine) {
+  .watch-tool-btn:hover,
+  .watch-ghost-btn:hover,
+  .watch-cue-btn:hover,
+  .guided-btn:hover {
+    transform: translateY(-1px);
+  }
+  .watch-sos-btn:hover {
+    box-shadow: 0 12px 26px -12px color-mix(in srgb, var(--critical) 62%, transparent),
+      inset 0 1px 0 rgba(255, 255, 255, .2);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .watch-device-shell {
+    animation-name: fade-only !important;
+    animation-duration: 160ms !important;
+  }
+  .watch-cue[data-direction] .watch-cue-icon svg,
+  .watch-sos-btn::after,
+  .assistant-card.is-loading::after,
+  .assistant-prompt-chip {
+    animation: none !important;
+  }
+  .assistant-response {
+    animation-name: fade-only !important;
+    animation-duration: 160ms !important;
+  }
+}

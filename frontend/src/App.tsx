@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Activity, Building2, LogOut, Moon, RotateCcw, Shield, Sun, Watch } from 'lucide-react';
 import { apiFetch, type AuthUser } from './api/client.ts';
 import { useEventStream } from './api/useEventStream.ts';
+import { BASE_PATH, stripBase, withBase } from './basePath.ts';
 import { LocaleSwitcher } from './components/LocaleSwitcher.tsx';
 import { SimClockBar, type ClockState } from './components/SimClockBar.tsx';
 import { LoginPage } from './pages/LoginPage.tsx';
@@ -22,7 +23,7 @@ function defaultRouteFor(user: AuthUser): RoutePath {
 }
 
 function getCurrentPath(): RoutePath {
-  const p = window.location.pathname;
+  const p = stripBase(window.location.pathname);
   if (p === '/watch' || p === '/simulator' || p === '/ministry' || p === '/hotel') return p;
   return '/login';
 }
@@ -52,7 +53,8 @@ export function App() {
   }, [theme]);
 
   const navigate = useCallback((next: RoutePath) => {
-    if (window.location.pathname !== next) window.history.pushState({}, '', next);
+    const target = withBase(next);
+    if (window.location.pathname !== target) window.history.pushState({}, '', target);
     setRoute(next);
   }, []);
 
@@ -178,7 +180,7 @@ export function App() {
       <div className="app-main">
         <header className="app-topbar">
           <div className="header-main-row">
-            <a className="brand-lockup" href={defaultRouteFor(user)} onClick={(event) => { event.preventDefault(); navigate(defaultRouteFor(user)); }}>
+            <a className="brand-lockup" href={`${BASE_PATH}${defaultRouteFor(user)}`} onClick={(event) => { event.preventDefault(); navigate(defaultRouteFor(user)); }}>
               <span className="brand-mark"><Watch size={22} strokeWidth={1.8} /></span>
               <span className="brand-copy"><strong>{t('appTitle')}</strong><small>{t('app.shortLabel')}</small></span>
             </a>

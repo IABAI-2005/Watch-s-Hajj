@@ -988,6 +988,7 @@ export function VirtualWatchPage({
                   {/* Main non-text-only directional cue face */}
                   <div
                     data-visual-mode={visualPrefMode}
+                    data-direction={guidance?.direction ?? 'no_route'}
                     className={`watch-cue ${visualPrefMode === 'high_contrast' ? 'is-high-contrast' : ''}`}
                   >
                     <div className="watch-cue-icon" key={guidance?.direction ?? 'no_route'}>{directionIcon(guidance?.direction ?? 'no_route')}</div>

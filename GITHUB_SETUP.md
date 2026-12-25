@@ -53,16 +53,18 @@ After the push completes:
 
 ## 🎯 Step 4: Free Hosting Options
 
-### Option A: GitHub Pages (Easiest, free)
+### Option A: GitHub Pages (static browser demo, automatic)
 
-1. In your repo: **Settings** → **Pages** (left sidebar)
-2. **Source**: Select branch `main` / folder `/ (root)`
-3. Click **Save**
-4. Wait ~10 seconds → you'll get a URL like:
-   `https://YOUR-USERNAME.github.io/Watch-s-Hajj/`
-5. Open that link on **any device** (phone, tablet, computer)
+The repo ships `.github/workflows/deploy-pages.yml`. Every push to `main` builds the frontend with `VITE_STATIC_DEMO=1` and `VITE_BASE_PATH=/Watch-s-Hajj/`, then deploys it to Pages.
 
-> ⚠️ Note: GitHub Pages serves the **frontend only** (the `dist` folder). The backend API won't be reachable from outside your local network, but the watch UI will work offline with all features.
+1. On GitHub: **Settings** → **Pages** → **Build and deployment** → **Source: GitHub Actions** (only needed once; the workflow can also enable it).
+2. Push to `main` (or run the **Deploy static demo to GitHub Pages** workflow manually).
+3. Wait for the workflow to finish, then open the public URL on **any device**:
+   `https://iabai-2005.github.io/Watch-s-Hajj/`
+
+> ℹ️ In this mode there is no remote server. The browser loads a bundled synthetic demo backend (`frontend/src/static/demoBackend.ts` + `fixtures.json`) that mirrors the Fastify API contracts: demo accounts (password `ismail1*`), role-scoped dashboards, alerts, journeys, telemetry uplinks, deterministic assistant, and a ticking simulation clock. Demo changes are stored in `localStorage`; **Reset demo data** restores the seed. Offline map tiles are not bundled, so the map tab shows an honest banner while synthetic watch positions remain listed. Normal full-stack builds and e2e tests are unaffected because the static backend only activates with `VITE_STATIC_DEMO=1`.
+>
+> For the real Node/Fastify backend on the public internet you still need a Node host (Render, Railway, Fly.io, VPS, etc.) or a tunnel from your local machine.
 
 ---
 

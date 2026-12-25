@@ -16,6 +16,12 @@ Local software simulation for the Smart Pilgrim Watch project. It includes an Ar
 
 The API uses `DB_PATH` from `.env`. It initializes an empty database with synthetic demo data on first start.
 
+## Public static demo (GitHub Pages)
+
+Open **https://iabai-2005.github.io/Watch-s-Hajj/** on any device (phone, tablet, desktop). No install or server is required.
+
+This page is built from `main` by `.github/workflows/deploy-pages.yml` with `VITE_STATIC_DEMO=1` and `VITE_BASE_PATH=/Watch-s-Hajj/`. The browser runs a bundled synthetic backend (`frontend/src/static/demoBackend.ts` + `fixtures.json`) that mirrors the Fastify API: all demo accounts below with password `ismail1*`, role-scoped dashboards, alert/journey actions, telemetry uplinks, the bounded assistant, and the simulation clock. Changes persist in `localStorage` and **Reset demo data** restores the seed. Offline map tiles are not part of the static demo. Normal builds (`npm run build`) and the Playwright e2e suites keep using the real backend at `127.0.0.1:3000` because the static backend only activates with the build flag.
+
 ## Reset a separate demo database
 
 Run `npm run db:reset:demo`. This creates or replaces only `data/demo/spw-demo.sqlite` with the built-in synthetic dataset. The command refuses to target the configured project database. To use this database in the app, set `DB_PATH=data/demo/spw-demo.sqlite` in `.env` and restart the API. When the app is already running on that isolated demo database, OPS and ADM can also use **Reset demo data** in the top bar; the app asks before clearing demo changes and history.

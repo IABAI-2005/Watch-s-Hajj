@@ -1078,3 +1078,135 @@ button {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* ==========================================================================
+   Motion pass 2 — session, login & dashboard choreography
+   Transform/opacity only; every loop is disabled under prefers-reduced-motion.
+   ========================================================================== */
+.app-topbar {
+  animation: topbar-settle 360ms var(--ease-out) both;
+}
+@keyframes topbar-settle {
+  from { opacity: 0; transform: translateY(-6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.role-indicator { position: relative; }
+.role-indicator::after {
+  position: absolute;
+  inset: -4px;
+  border: 1px solid color-mix(in srgb, var(--route) 55%, transparent);
+  border-radius: 50%;
+  content: "";
+  pointer-events: none;
+  animation: indicator-ring 2.8s var(--ease-out) infinite;
+}
+@keyframes indicator-ring {
+  0% { transform: scale(.7); opacity: .85; }
+  70%, 100% { transform: scale(1.55); opacity: 0; }
+}
+
+.nav-link svg { transition: transform 180ms var(--ease-out); }
+.nav-link:hover svg { transform: translateY(-2px) scale(1.06); }
+.nav-link.is-active svg { animation: nav-pop 260ms var(--ease-out); }
+@keyframes nav-pop {
+  0% { transform: scale(.86) rotate(-6deg); }
+  60% { transform: scale(1.1) rotate(2deg); }
+  100% { transform: scale(1) rotate(0); }
+}
+
+.theme-toggle svg { animation: icon-turn 320ms var(--ease-out); }
+@keyframes icon-turn {
+  from { transform: rotate(-70deg) scale(.8); opacity: .4; }
+  to { transform: rotate(0) scale(1); opacity: 1; }
+}
+
+/* Dashboard cards arrive one after another (hooks: <div className="... stagger-enter">) */
+.stagger-enter > * { animation: card-enter 340ms var(--ease-out) both; }
+.stagger-enter > *:nth-child(2) { animation-delay: 45ms; }
+.stagger-enter > *:nth-child(3) { animation-delay: 90ms; }
+.stagger-enter > *:nth-child(4) { animation-delay: 135ms; }
+.stagger-enter > *:nth-child(5) { animation-delay: 180ms; }
+.stagger-enter > *:nth-child(n+6) { animation-delay: 210ms; }
+@keyframes card-enter {
+  from { opacity: 0; transform: translateY(9px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* Login story: slow sheen behind the Kaaba photo + living workflow nodes */
+.login-story::before {
+  position: absolute;
+  z-index: 0;
+  inset: -12%;
+  background: radial-gradient(circle at 30% 28%, rgba(255, 252, 238, .34), transparent 46%);
+  content: "";
+  pointer-events: none;
+  animation: story-sheen 11s var(--ease-in-out) infinite alternate;
+}
+@keyframes story-sheen {
+  from { transform: translate3d(-3%, -2%, 0) scale(1); opacity: .5; }
+  to { transform: translate3d(4%, 3%, 0) scale(1.06); opacity: .9; }
+}
+
+.workflow-node {
+  transition: transform 180ms var(--ease-out), box-shadow 180ms var(--ease-out);
+}
+.workflow-step:hover .workflow-node {
+  transform: translateY(-2px) scale(1.06);
+  box-shadow: 0 8px 16px -10px rgba(18, 106, 75, .6);
+}
+
+.login-field input {
+  transition: border-color 160ms var(--ease-out), box-shadow 180ms var(--ease-out);
+}
+.login-field input:focus {
+  border-color: #7fb59b;
+  box-shadow: 0 0 0 3px rgba(23, 107, 80, .13);
+  outline: none;
+}
+.login-submit {
+  background-image: linear-gradient(110deg, transparent 25%, rgba(255, 255, 255, .16) 45%, transparent 65%);
+  background-size: 220% 100%;
+  background-position: 120% 0;
+  transition: background-color 150ms var(--ease-out), background-position 520ms var(--ease-out),
+    transform 100ms ease, box-shadow 200ms var(--ease-out);
+}
+.login-submit:hover {
+  background-position: -20% 0;
+  box-shadow: 0 12px 22px -14px rgba(17, 88, 63, .7);
+}
+
+.demo-account {
+  transition: background-color 140ms var(--ease-out), border-color 140ms var(--ease-out),
+    transform 140ms var(--ease-out), box-shadow 160ms var(--ease-out);
+}
+.demo-account:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 8px 16px -14px rgba(20, 45, 34, .5);
+}
+.demo-account:active { transform: scale(.985); }
+
+.demo-role-photo-detail { animation: photo-float 4.6s var(--ease-in-out) infinite alternate; }
+@keyframes photo-float {
+  from { transform: translateY(0) rotate(0); }
+  to { transform: translateY(-3px) rotate(-1.5deg); }
+}
+
+.app-content .rounded-xl.border {
+  transition: box-shadow 220ms var(--ease-out), border-color 220ms var(--ease-out);
+}
+@media (hover: hover) and (pointer: fine) {
+  .app-content .rounded-xl.border:hover { box-shadow: 0 14px 30px -24px rgba(22, 48, 36, .45); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-topbar,
+  .stagger-enter > *,
+  .role-indicator::after,
+  .nav-link.is-active svg,
+  .theme-toggle svg,
+  .login-story::before,
+  .demo-role-photo-detail {
+    animation: none !important;
+  }
+}

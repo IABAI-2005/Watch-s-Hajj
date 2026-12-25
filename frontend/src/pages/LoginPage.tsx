@@ -2,6 +2,7 @@ import { useState, type CSSProperties, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Activity, Building2, Moon, Shield, Sun, Watch } from 'lucide-react';
 import { apiFetch, type AuthUser } from '../api/client.ts';
+import { withBase } from '../basePath.ts';
 import { LocaleSwitcher } from '../components/LocaleSwitcher.tsx';
 
 const DEMO_ACCOUNTS = [
@@ -28,6 +29,8 @@ export function LoginPage({ onLogin, theme, onToggleTheme }: { onLogin: (user: A
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const selectedDemo = DEMO_ACCOUNTS.find((account) => account.username === username) ?? DEMO_ACCOUNTS[0];
+  const storyImageUrl = withBase(selectedDemo.storyImage);
+  const previewImageUrl = withBase(selectedDemo.image);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -48,7 +51,7 @@ export function LoginPage({ onLogin, theme, onToggleTheme }: { onLogin: (user: A
 
   return (
     <div className="login-page">
-      <section key={selectedDemo.username} className="login-story" aria-labelledby="login-story-title" style={{ '--role-story-image': `url("${selectedDemo.storyImage}")` } as CSSProperties}>
+      <section key={selectedDemo.username} className="login-story" aria-labelledby="login-story-title" style={{ '--role-story-image': `url("${storyImageUrl}")` } as CSSProperties}>
         <svg className="login-journey-motif" viewBox="0 0 620 200" aria-hidden="true">
           <path className="journey-route-halo" d="M20 156 C106 155 116 73 205 90 S312 157 392 103 S496 49 600 62" />
           <path className="journey-route-line" d="M20 156 C106 155 116 73 205 90 S312 157 392 103 S496 49 600 62" />
@@ -93,8 +96,8 @@ export function LoginPage({ onLogin, theme, onToggleTheme }: { onLogin: (user: A
 
         <div key={selectedDemo.username} className="demo-role-preview" data-testid="demo-role-preview" aria-live="polite">
           <div className="demo-role-photo-pair" aria-hidden="true">
-            <img className="demo-role-photo-main" src={selectedDemo.storyImage} alt="" />
-            <img className="demo-role-photo-detail" src={selectedDemo.image} alt="" />
+            <img className="demo-role-photo-main" src={storyImageUrl} alt="" />
+            <img className="demo-role-photo-detail" src={previewImageUrl} alt="" />
           </div>
           <div className="demo-role-preview-copy">
             <span className="demo-role-preview-kicker"><selectedDemo.icon size={14} aria-hidden="true" /> {t(`roles.${selectedDemo.roleKey}`)}</span>

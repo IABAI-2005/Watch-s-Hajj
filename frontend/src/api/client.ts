@@ -1,3 +1,8 @@
+import { ApiError } from './apiError.ts';
+import { STATIC_DEMO_MODE } from './mode.ts';
+
+export { ApiError };
+
 export interface HotelCapabilities {
   cap_device_health: boolean;
   cap_live_location: boolean;
@@ -26,25 +31,12 @@ export interface AuthUser {
   hotelCapabilities: HotelCapabilities | null;
 }
 
-export class ApiError extends Error {
-  status: number;
-  code: string;
-  messageEn: string;
-  messageAr: string;
-  details: Record<string, unknown>;
-
-  constructor(status: number, body: { error?: { code?: string; message_en?: string; message_ar?: string; details?: Record<string, unknown> } }) {
-    const e = body?.error;
-    super(e?.message_en || `HTTP ${status}`);
-    this.status = status;
-    this.code = e?.code || 'ERROR';
-    this.messageEn = e?.message_en || `HTTP ${status}`;
-    this.messageAr = e?.message_ar || `خطأ ${status}`;
-    this.details = e?.details || {};
-  }
-}
-
 export async function apiFetch<T>(url: string, init: RequestInit = {}): Promise<T> {
+  if (STATIC_DEMO_MODE) {
+    // Browser-only synthetic backend for the static GitHub Pages demo.
+    const { staticDemoFetch } = await import('../static/demoBackend.ts');
+    return staticDemoFetch<T>(url, init);
+  }
   const headers: Record<string, string> = {
     'X-SPW-CSRF': '1',
     ...((init.headers as Record<string, string>) || {})
