@@ -41,6 +41,37 @@ export class CommandService {
     if (!payload.watchId || !payload.clientEventId) {
       throw Errors.validation('watchId and clientEventId are required', 'معرف الساعة والحدث مطلوبان');
     }
+    // Real phone uplinks may omit position (SOS with unknown location) or battery (unsupported
+    // browser APIs). Never fabricate either: null stays null end-to-end.
+    const hasLat = payload.lat !== null && payload.lat !== undefined;
+    const hasLon = payload.lon !== null && payload.lon !== undefined;
+    if (hasLat !== hasLon) {
+      throw Errors.validation('lat and lon must both be provided or both be null', 'يجب تقديم خط العرض وخط الطول معاً أو تركهما فارغين');
+    }
+    if (
+      hasLat &&
+      (typeof payload.lat !== 'number' || typeof payload.lon !== 'number' ||
+        !Number.isFinite(payload.lat) || !Number.isFinite(payload.lon) ||
+        payload.lat < -90 || payload.lat > 90 || payload.lon < -180 || payload.lon > 180)
+    ) {
+      throw Errors.validation('lat/lon must be finite WGS84 coordinates', 'إحداثيات الموقع غير صالحة');
+    }
+    if (payload.lat === undefined) payload.lat = null;
+    if (payload.lon === undefined) payload.lon = null;
+    if (payload.batteryPct !== null && payload.batteryPct !== undefined) {
+      if (typeof payload.batteryPct !== 'number' || !Number.isFinite(payload.batteryPct) ||
+          payload.batteryPct < 0 || payload.batteryPct > 100) {
+        throw Errors.validation('batteryPct must be between 0 and 100 or null', 'نسبة البطارية يجب أن تكون بين 0 و100 أو فارغة');
+      }
+    } else {
+      payload.batteryPct = null;
+    }
+    if (payload.eventType === 'location' && (payload.lat === null || payload.lon === null)) {
+      throw Errors.validation(
+        'Location uplinks require a current position',
+        'تقارير الموقع تتطلب موقعاً حالياً معروفاً'
+      );
+    }
 
     let hookInput: TelemetryEventHookInput | null = null;
     let response!: UplinkResponse;
@@ -120,7 +151,7 @@ export class CommandService {
           this.db
             .prepare(`
               UPDATE watches
-              SET battery_pct = ?, connection_status = ?, last_seen_sim_ms = ?,
+              SET battery_pct = COALESCE(?, battery_pct), connection_status = ?, last_seen_sim_ms = ?,
                   last_lat = ?, last_lon = ?, duty_cycle_mode = ?
               WHERE id = ?
             `)
@@ -137,7 +168,7 @@ export class CommandService {
           this.db
             .prepare(`
               UPDATE watches
-              SET battery_pct = ?, connection_status = ?, last_seen_sim_ms = ?,
+              SET battery_pct = COALESCE(?, battery_pct), connection_status = ?, last_seen_sim_ms = ?,
                   last_lat = ?, last_lon = ?
               WHERE id = ?
             `)

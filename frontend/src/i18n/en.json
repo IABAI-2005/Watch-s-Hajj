@@ -10,7 +10,10 @@
     "resetDemo": "Reset demo data",
     "resettingDemo": "Resetting demo…",
     "resetConfirm": "Reset the isolated demo database to its original synthetic data? This clears demo changes and history.",
-    "resetError": "The demo database could not be reset. Check that the local demo server is running."
+    "resetError": "The demo database could not be reset. Check that the local demo server is running.",
+    "accessDeniedTitle": "Access denied",
+    "accessDeniedBody": "Your role is not permitted to open this screen. Use the button below to return to your dashboard.",
+    "goToHome": "Go to my dashboard"
   },
   "roles": {
     "operations_room_operator": "Operations room",
@@ -261,7 +264,10 @@
   "map": {
     "outsideCoverage": "Outside offline coverage",
     "missingDataset": "Offline map dataset not installed in data/map/ (UNVERIFIED external gate — see data/PRE-DEMO-GATES.md).",
-    "attributionPrefix": "Map Attribution"
+    "attributionPrefix": "Map Attribution",
+    "staticDemoTitle": "Static browser demo — map tiles are not part of this build",
+    "staticDemoBody": "This demo runs only in the browser. The offline Makkah map needs the live server, so no map is drawn here. Counts and synthetic positions below are illustrative demo fixtures.",
+    "syntheticPositionsLoaded": "Synthetic watch positions in this fixture: {{count}}"
   },
   "common": {
     "navigation": "Main navigation",
@@ -440,5 +446,82 @@
         "guide_referral": "Guide referral pattern"
       }
     }
+  },
+  "pilgrim": {
+    "yourWatch": "Your watch",
+    "sessionActive": "Watch session active",
+    "watchScopeNote": "This page is bound to this watch only. It cannot open operator screens or report for another watch.",
+    "currentStage": "Current ritual stage",
+    "noStage": "No ritual journey has been provisioned for this watch yet.",
+    "stageLocationNote": "Stage is shown from the watch record only. Location never marks a ritual step complete.",
+    "positionTitle": "Live position",
+    "geo": {
+      "idle": {
+        "title": "Position unknown",
+        "body": "Location permission has not been requested yet."
+      },
+      "requesting": {
+        "title": "Waiting for location permission",
+        "body": "Accept the browser prompt to share this phone’s position. Until then, the position is unknown."
+      },
+      "watching": {
+        "title": "Live position is being read from this phone",
+        "body": "A fresh position is reported every 10 seconds while the page stays open."
+      },
+      "denied": {
+        "title": "Position unknown — permission refused",
+        "body": "This browser refused location access. No position is sent. You can allow location in the browser settings and retry."
+      },
+      "unavailable": {
+        "title": "Position unknown — location unavailable",
+        "body": "The browser could not obtain a position fix right now. No position is sent."
+      },
+      "timed_out": {
+        "title": "Position unknown — location timed out",
+        "body": "The browser did not receive a position fix in time. No position is sent."
+      },
+      "unsupported": {
+        "title": "Position unknown — not supported",
+        "body": "This browser does not provide geolocation."
+      },
+      "insecure": {
+        "title": "Position unknown — insecure page",
+        "body": "Browsers only allow location on HTTPS or localhost. Open the secure link to share position."
+      },
+      "retry": "Try location again",
+      "lastKnownOnly": "Earlier reading (not current): {lat}, {lon} at {time}. It is not reported as current."
+    },
+    "batteryTitle": "Phone battery (browser reading)",
+    "online": "Online",
+    "offline": "Offline",
+    "charging": "charging",
+    "batteryUnknown": "This browser does not expose a battery level. Reports leave battery unknown — no percentage is invented.",
+    "queuedCount": "{count} report(s) queued while the connection is unavailable",
+    "lastSosReported": "SOS submitted to the server",
+    "lastPositionReported": "Position report submitted to the server",
+    "lastEventReported": "Report submitted to the server",
+    "noReportYet": "No report sent yet.",
+    "reportRejected": "The server rejected a report. Check that the watch is still assigned to you.",
+    "offlineQueued": "Network unavailable — the report stays queued on this page and retries when online.",
+    "staleResync": "The watch state was reset. The session refreshed and will continue from the next fresh position.",
+    "sosTitle": "Emergency SOS",
+    "sosHoldHint": "Press and hold for 3 seconds to send SOS. Release early to cancel.",
+    "sosButton": "Hold 3 seconds for SOS",
+    "sosSending": "Sending SOS…",
+    "sosSent": "SOS submitted. The operations room receives it in the alert queue.",
+    "sosSentNoLocation": "SOS submitted without a position because the current location is unknown. The alert opens as an SOS without coordinates; the responder will not see a made-up point.",
+    "sosQueuedOffline": "No connection: SOS is queued on this page and will be sent automatically when online. This demo page is not a real emergency service.",
+    "sosUnknownLocationNote": "If the position is unknown, SOS is still recorded without coordinates — never an invented point.",
+    "sessionRevokedTitle": "Watch session ended",
+    "sessionRevoked": "This watch session is no longer valid. The access code may have been regenerated, the watch returned, or the session expired. Ask staff for a new link.",
+    "invalidTitle": "Invalid or revoked link",
+    "invalidBody": "This watch access link is not valid or has been replaced. Ask hotel or operations staff to generate a new link.",
+    "needCodeTitle": "Access code missing",
+    "needCodeBody": "Open the complete link you received, which includes the per-watch code after /p/.",
+    "unreachableTitle": "Server unreachable",
+    "unreachableBody": "The page could not reach the server. Check the connection and try again. This phone page needs the live server; the static browser demo does not include it.",
+    "staticDemoTitle": "Static browser demo — phone page not available",
+    "staticDemoBody": "This static build runs a fake in-browser backend with no server, database, timers, or real position ingestion. The pilgrim phone page only works against the live server.",
+    "demoFooter": "Software simulation only — synthetic demo data, simulated clock, and five external gates still OPEN / UNVERIFIED. Do not use for real Hajj or Umrah safety."
   }
 }

@@ -143,7 +143,7 @@ export function seedDatabase(db: SqliteDb, fieldEncKey: Buffer): void {
         lat: 21.4215,
         lon: 39.8250,
         tier1: 'supervisor_only',
-        caps: [0, 0, 0, 0, 0]
+        caps: [0, 0, 0, 0, 0, 0]
       },
       {
         id: 'H-MON',
@@ -153,7 +153,7 @@ export function seedDatabase(db: SqliteDb, fieldEncKey: Buffer): void {
         lat: 21.4230,
         lon: 39.8285,
         tier1: 'supervisor_only',
-        caps: [1, 1, 1, 1, 0]
+        caps: [1, 1, 1, 1, 0, 1]
       },
       {
         id: 'H-SOS',
@@ -163,15 +163,19 @@ export function seedDatabase(db: SqliteDb, fieldEncKey: Buffer): void {
         lat: 21.4250,
         lon: 39.8260,
         tier1: 'co_tier1',
-        caps: [1, 1, 1, 1, 1]
+        caps: [1, 1, 1, 1, 1, 0]
       }
     ];
+    // Review Step 8 / section 10 defect 5: cap_journey_operations = 1 for exactly one seeded
+    // hotel (H-MON, Al-Safwa) so a hotel operations account can demonstrate Feature 002.
+    // H-INV and H-SOS stay 0, and HOS-only capability gating remains enforced in context.ts.
     const insertHotel = db.prepare(`
       INSERT OR IGNORE INTO hotels (
         id, name_en, name_ar, code, lat, lon, tier1_routing_mode,
         cap_device_health, cap_live_location, cap_route_compliance_off_route,
-        cap_sos_awareness_readonly, cap_sos_response, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        cap_sos_awareness_readonly, cap_sos_response, cap_journey_operations,
+        created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
     for (const h of hotels) {
       insertHotel.run(h.id, h.nameEn, h.nameAr, h.code, h.lat, h.lon, h.tier1, ...h.caps, nowIso, nowIso);
@@ -366,7 +370,7 @@ export function seedDatabase(db: SqliteDb, fieldEncKey: Buffer): void {
       insertLifecycle.run(`WLE-POOL-${wId}`, wId, hotelId, 'pool_assigned', 'U-ADM', 'Spare pool watch', BASE_SIM_MS, nowIso);
     }
 
-    // 7. Additive Feature 002 seed (keeps cap_journey_operations = 0 on all existing hotels)
+    // 7. Additive Feature 002 seed (draft package, templates, settings)
     seedDatabaseV2(db);
   });
 }

@@ -64,9 +64,10 @@ export interface LoRaPayload {
   seq: number;
   stateEpoch: number;
   simTimestampMs: number;
-  lat: number;
-  lon: number;
-  batteryPct: number;
+  lat: number | null;
+  lon: number | null;
+  /** null means the browser did not expose a battery reading (never a fabricated percentage). */
+  batteryPct: number | null;
   connectionStatus: 'connected' | 'offline' | 'standby';
   routeStatus: 'on_route' | 'off_route' | 'outdated' | 'no_route';
   eventType: 'location' | 'sos' | 'off_route' | 'battery_low' | 'route_outdated' | 'command_ack';

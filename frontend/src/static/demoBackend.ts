@@ -1361,6 +1361,7 @@ function handle(pathname: string, method: string, body: JsonObject): unknown {
   if (pathname === '/api/v1/map/status' && method === 'GET') {
     return {
       installed: false,
+      staticDemo: true,
       verified: false,
       source: null,
       license: null,

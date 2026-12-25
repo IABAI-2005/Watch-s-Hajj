@@ -23,13 +23,15 @@ describe('Feature 002 US1 — Ritual Approval Gate, Templates RBAC & Additive Sc
       expect(settingsMap.get('ritual_correction_window_seconds')).toBe('120');
       expect(settingsMap.get('guide_referral_escalation_minutes')).toBe('10');
 
-      // 3. Verify all existing Feature 001 hotels default cap_journey_operations = 0 (D-043)
+      // 3. Verify all existing Feature 001 hotels default cap_journey_operations = 0 (D-043),
+      //    except Step 8's explicit flag on H-MON (Al-Safwa), which is 1.
       const hotels = inst.db
         .prepare('SELECT id, cap_journey_operations FROM hotels')
         .all() as Array<{ id: string; cap_journey_operations: number }>;
       expect(hotels.length).toBeGreaterThanOrEqual(3);
       for (const h of hotels) {
-        expect(h.cap_journey_operations).toBe(0);
+        if (h.id === 'H-MON') expect(h.cap_journey_operations).toBe(1);
+        else expect(h.cap_journey_operations).toBe(0);
       }
 
       // Login as all 6 roles

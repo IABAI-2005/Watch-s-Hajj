@@ -1,0 +1,17 @@
+{
+  "buildCommand": "npm run build",
+  "outputDirectory": "frontend/dist",
+  "installCommand": "npm ci",
+  "framework": null,
+  "functions": {
+    "api/index.ts": {
+      "memory": 256,
+      "maxDuration": 30
+    }
+  },
+  "env": {
+    "JWT_SECRET": "@secret",
+    "FIELD_ENC_KEY_BASE64": "@secret",
+    "NODE_VERSION": "24"
+  }
+}

@@ -8,6 +8,7 @@ import { StayRepository } from '../repositories/stay.repository.ts';
 import type { AuditService } from './audit.service.ts';
 import type { AlertService } from './alert.service.ts';
 import type { SseBroadcaster } from './sse.ts';
+import type { WatchAccessService } from './watch-access.service.ts';
 
 export class LifecycleService {
   private readonly db: SqliteDb;
@@ -16,12 +17,14 @@ export class LifecycleService {
   private readonly audit: AuditService;
   private readonly alertService: AlertService;
   private readonly sse: SseBroadcaster;
+  private readonly watchAccessService?: WatchAccessService;
 
   constructor(
     db: SqliteDb,
     audit: AuditService,
     alertService: AlertService,
-    sse: SseBroadcaster
+    sse: SseBroadcaster,
+    watchAccessService?: WatchAccessService
   ) {
     this.db = db;
     this.watchRepo = new WatchRepository(db);
@@ -29,6 +32,22 @@ export class LifecycleService {
     this.audit = audit;
     this.alertService = alertService;
     this.sse = sse;
+    this.watchAccessService = watchAccessService;
+  }
+
+  /** D-052: a watch that leaves its pilgrim must not keep usable pilgrim access codes/sessions. */
+  private revokePilgrimAccess(watchId: string, reason: string, simNowMs: number): void {
+    if (this.watchAccessService) {
+      this.watchAccessService.revokeActiveCodes(watchId, reason, simNowMs);
+    } else {
+      this.db
+        .prepare(`
+          UPDATE watch_access_codes
+          SET revoked_at_wall = ?, revoked_at_sim_ms = ?, revoked_reason = ?
+          WHERE watch_id = ? AND revoked_at_wall IS NULL
+        `)
+        .run(new Date().toISOString(), simNowMs, reason, watchId);
+    }
   }
 
   private assertNoOpenSafetyAlert(watchId: string): void {
@@ -108,6 +127,7 @@ export class LifecycleService {
     if (!watch) throw Errors.notFound('Watch not found', 'الساعة غير موجودة');
 
     withImmediateTransaction(this.db, () => {
+      this.revokePilgrimAccess(watchId, 'watch_transferred_hotel', simNowMs);
       this.db
         .prepare("UPDATE watch_hotel_assignments SET released_at_sim_ms = ?, release_reason = 'transferred_hotel' WHERE watch_id = ? AND released_at_sim_ms IS NULL")
         .run(simNowMs, watchId);
@@ -183,6 +203,7 @@ export class LifecycleService {
     this.assertNoUndisposedJourneyAlert(watchId);
 
     return withImmediateTransaction(this.db, () => {
+      this.revokePilgrimAccess(watchId, 'watch_returned', simNowMs);
       const assign = this.db
         .prepare('SELECT id, pilgrim_id FROM watch_pilgrim_assignments WHERE watch_id = ? AND ended_at_sim_ms IS NULL LIMIT 1')
         .get(watchId) as { id: string; pilgrim_id: string } | undefined;
@@ -326,6 +347,7 @@ export class LifecycleService {
     }
 
     const updated = withImmediateTransaction(this.db, () => {
+      this.revokePilgrimAccess(watchId, 'subsequent_transfer_wipe', simNowMs);
       const nextEpoch = Number(watch.state_epoch) + 1;
       let wipedJson: string | null = null;
       if (watch.simulated_device_state_json) {

@@ -5,6 +5,7 @@ import type { AuthUser, HotelCapabilities, UserRole } from './auth/policy.ts';
 import type { AuditService } from './services/audit.service.ts';
 import type { SseBroadcaster } from './services/sse.ts';
 import type { ClockService } from './services/clock.service.ts';
+import type { WatchSessionActor } from './services/watch-access.service.ts';
 
 export interface AppContext {
   config: AppConfig;
@@ -15,6 +16,9 @@ export interface AppContext {
   loadAuthUser: (userId: string) => AuthUser | null;
   tryAuth: (request: FastifyRequest) => AuthUser | null;
   requireAuth: (request: FastifyRequest) => AuthUser;
+  /** Watch-scoped pilgrim session (D-052); never an AuthUser and never grants operator routes. */
+  tryWatchSession: (request: FastifyRequest) => WatchSessionActor | null;
+  requireWatchSession: (request: FastifyRequest) => WatchSessionActor;
 }
 
 export function createUserLoader(db: SqliteDb): (userId: string) => AuthUser | null {

@@ -61,15 +61,28 @@ export class FieldIoTService {
     this.journeyAlertService = journeyAlertService;
   }
 
-  ingestUplink(rawBody: unknown, user: AuthUser, simNowMs: number) {
-    requireRole(
-      user,
-      ['operations_room_operator', 'system_admin'],
-      this.audit,
-      simNowMs,
-      'field_iot_uplink',
-      'field_iot_events'
-    );
+  ingestUplink(
+    rawBody: unknown,
+    user: AuthUser | null,
+    simNowMs: number,
+    watchSession?: { watchId: string; codeId: string }
+  ) {
+    if (user) {
+      requireRole(
+        user,
+        ['operations_room_operator', 'system_admin'],
+        this.audit,
+        simNowMs,
+        'field_iot_uplink',
+        'field_iot_events'
+      );
+    } else if (!watchSession) {
+      throw Errors.unauthorized();
+    }
+    // A null user means the server already verified a watch-scoped session for this watch.
+    const actorUserId = user?.id ?? null;
+    const actorRole = user?.role ?? 'watch_device';
+    const actorHotelId = user?.hotelId ?? null;
 
     if (!rawBody || typeof rawBody !== 'object' || Array.isArray(rawBody)) {
       throw Errors.validation('Field IoT payload must be a JSON object', 'يجب أن تكون حزمة إنترنت الأشياء كائن JSON');
@@ -150,9 +163,9 @@ export class FieldIoTService {
 
       const denyJourney = (reason: string, messageEn: string, messageAr: string): never => {
         this.audit.log({
-          actorUserId: user.id,
-          actorRole: user.role,
-          actorHotelId: user.hotelId,
+          actorUserId,
+          actorRole,
+          actorHotelId,
           action: 'field_iot_uplink',
           targetType: 'pilgrim_journeys',
           targetId: requestedId,
@@ -179,9 +192,9 @@ export class FieldIoTService {
       }
       if (requestedJourney.status !== 'provisioned' && requestedJourney.status !== 'active') {
         this.audit.log({
-          actorUserId: user.id,
-          actorRole: user.role,
-          actorHotelId: user.hotelId,
+          actorUserId,
+          actorRole,
+          actorHotelId,
           action: 'field_iot_uplink',
           targetType: 'pilgrim_journeys',
           targetId: requestedId,
@@ -269,9 +282,9 @@ export class FieldIoTService {
       // Q1 / FR-005: Record immutable server-side audit event for bounded confirmation reversal notices (zero PII)
       if (eventType === 'confirmation_reversal_notice') {
         this.audit.log({
-          actorUserId: user.id,
-          actorRole: user.role,
-          actorHotelId: user.hotelId,
+          actorUserId,
+          actorRole,
+          actorHotelId,
           action: 'ritual_confirmation_reversed',
           targetType: 'pilgrim_journeys',
           targetId: journeyId ?? watchId,

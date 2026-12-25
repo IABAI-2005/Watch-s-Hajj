@@ -218,7 +218,7 @@ CREATE TABLE IF NOT EXISTS telemetry_events (
   state_epoch INTEGER NOT NULL,
   lat REAL,
   lon REAL,
-  battery_pct INTEGER NOT NULL,
+  battery_pct INTEGER,
   connection_status TEXT NOT NULL,
   route_status TEXT NOT NULL,
   event_type TEXT NOT NULL CHECK (event_type IN (
@@ -344,3 +344,21 @@ CREATE TABLE IF NOT EXISTS simulation_clock_state (
   is_paused INTEGER NOT NULL DEFAULT 0 CHECK (is_paused IN (0, 1)),
   updated_at TEXT NOT NULL
 );
+
+-- Feature 002 (D-052): per-watch pilgrim access codes. Only the SHA-256 hash is stored;
+-- the raw code is shown once when issued and is exchanged for a watch-scoped session.
+CREATE TABLE IF NOT EXISTS watch_access_codes (
+  id TEXT PRIMARY KEY,
+  watch_id TEXT NOT NULL REFERENCES watches(id),
+  code_hash TEXT NOT NULL UNIQUE,
+  created_by_user_id TEXT REFERENCES users(id),
+  created_at_wall TEXT NOT NULL,
+  created_sim_ms INTEGER NOT NULL,
+  revoked_at_wall TEXT,
+  revoked_at_sim_ms INTEGER,
+  revoked_reason TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_watch_access_codes_watch_active
+  ON watch_access_codes(watch_id)
+  WHERE revoked_at_wall IS NULL;

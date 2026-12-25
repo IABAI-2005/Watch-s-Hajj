@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback, lazy, Suspense } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Activity, Building2, LogOut, Moon, RotateCcw, Shield, Sun, Watch } from 'lucide-react';
+import { Activity, Building2, LogOut, Moon, RotateCcw, Shield, ShieldAlert, Sun, Watch } from 'lucide-react';
 import { apiFetch, type AuthUser } from './api/client.ts';
 import { useEventStream } from './api/useEventStream.ts';
 import { BASE_PATH, stripBase, withBase } from './basePath.ts';
@@ -13,6 +13,7 @@ const VirtualWatchPage = lazy(() => import('./pages/VirtualWatchPage.tsx').then(
 const SimulatorPage = lazy(() => import('./pages/SimulatorPage.tsx').then((module) => ({ default: module.SimulatorPage })));
 const MinistryDashboard = lazy(() => import('./pages/MinistryDashboard.tsx').then((module) => ({ default: module.MinistryDashboard })));
 const HotelDashboard = lazy(() => import('./pages/HotelDashboard.tsx').then((module) => ({ default: module.HotelDashboard })));
+const PilgrimPage = lazy(() => import('./pages/PilgrimPage.tsx').then((module) => ({ default: module.PilgrimPage })));
 
 type RoutePath = '/login' | '/watch' | '/simulator' | '/ministry' | '/hotel';
 type NavItem = { path: RoutePath; label: string; icon: typeof Shield };
@@ -28,7 +29,43 @@ function getCurrentPath(): RoutePath {
   return '/login';
 }
 
+/**
+ * Pilgrim phone link route `/p/<code>` (Review Steps 0/2).
+ * It sits outside operator navigation/auth and never boots the operator UI.
+ */
+function getPilgrimCode(): string | null {
+  const p = stripBase(window.location.pathname);
+  if (p === '/p' || p === '/p/') return '';
+  if (!p.startsWith('/p/')) return null;
+  try {
+    return decodeURIComponent(p.slice(3)).replace(/\/+$/, '');
+  } catch {
+    return '';
+  }
+}
+
 export function App() {
+  const { t } = useTranslation();
+  const [pilgrimCode, setPilgrimCode] = useState<string | null>(() => getPilgrimCode());
+
+  useEffect(() => {
+    const onPop = () => setPilgrimCode(getPilgrimCode());
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+
+  if (pilgrimCode !== null) {
+    return (
+      <Suspense fallback={<div className="app-loading" role="status">{t('common.loading')}</div>}>
+        <PilgrimPage code={pilgrimCode} />
+      </Suspense>
+    );
+  }
+
+  return <OperatorApp />;
+}
+
+function OperatorApp() {
   const { t, i18n } = useTranslation();
   const [user, setUser] = useState<AuthUser | null>(null);
   const [booting, setBooting] = useState(true);
@@ -218,6 +255,31 @@ export function App() {
             {route === '/simulator' && canSim && <SimulatorPage />}
             {route === '/hotel' && isHotel && <HotelDashboard user={user} />}
             {route === '/ministry' && !isHotel && <MinistryDashboard user={user} />}
+            {!(
+              (route === '/watch' && canSim) ||
+              (route === '/simulator' && canSim) ||
+              (route === '/hotel' && isHotel) ||
+              (route === '/ministry' && !isHotel)
+            ) && (
+              <section
+                role="alert"
+                data-testid="access-denied"
+                className="mx-auto max-w-lg rounded-xl border border-red-200 bg-white p-6 text-center shadow-sm space-y-3"
+              >
+                <span className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-red-50 text-red-700">
+                  <ShieldAlert size={22} aria-hidden="true" />
+                </span>
+                <h1 className="text-lg font-bold text-slate-900">{t('app.accessDeniedTitle')}</h1>
+                <p className="text-sm text-slate-600">{t('app.accessDeniedBody')}</p>
+                <button
+                  type="button"
+                  onClick={() => navigate(defaultRouteFor(user))}
+                  className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800"
+                >
+                  {t('app.goToHome')}
+                </button>
+              </section>
+            )}
           </Suspense>
         </main>
       </div>

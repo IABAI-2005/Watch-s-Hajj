@@ -55,6 +55,75 @@ export function clearSessionCookie(reply: FastifyReply): void {
   reply.clearCookie(SESSION_COOKIE_NAME, { path: '/' });
 }
 
+// Feature 002 pilgrim device identity (D-052): a separate, watch-scoped session cookie.
+// It is NEVER a user session: it has no role in `users`, cannot open operator routes,
+// and its claims are bound to one watch + one active access-code row (revocable).
+export const WATCH_SESSION_COOKIE_NAME = 'spw_watch_session';
+export const WATCH_SESSION_TTL_SECONDS = 12 * 60 * 60;
+
+export interface WatchSessionClaims {
+  sub: string;
+  watchId: string;
+  codeId: string;
+  tokenUse: 'watch_device';
+  iat: number;
+  exp: number;
+}
+
+export function signWatchSessionJwt(
+  watchId: string,
+  codeId: string,
+  secret: string,
+  ttlSeconds = WATCH_SESSION_TTL_SECONDS
+): string {
+  const now = Math.floor(Date.now() / 1000);
+  const header = b64url(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
+  const claims: WatchSessionClaims = {
+    sub: watchId,
+    watchId,
+    codeId,
+    tokenUse: 'watch_device',
+    iat: now,
+    exp: now + ttlSeconds
+  };
+  const body = b64url(JSON.stringify(claims));
+  const sig = crypto.createHmac('sha256', secret).update(`${header}.${body}`).digest('base64url');
+  return `${header}.${body}.${sig}`;
+}
+
+export function verifyWatchSessionJwt(token: string, secret: string): WatchSessionClaims | null {
+  const parts = token.split('.');
+  if (parts.length !== 3) return null;
+  const [header, body, sig] = parts;
+  const expected = crypto.createHmac('sha256', secret).update(`${header}.${body}`).digest('base64url');
+  const a = Buffer.from(sig);
+  const b = Buffer.from(expected);
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+  try {
+    const claims = JSON.parse(Buffer.from(body, 'base64url').toString('utf8')) as WatchSessionClaims;
+    if (claims.tokenUse !== 'watch_device') return null;
+    if (typeof claims.watchId !== 'string' || !claims.watchId) return null;
+    if (typeof claims.codeId !== 'string' || !claims.codeId) return null;
+    if (typeof claims.exp !== 'number' || claims.exp < Math.floor(Date.now() / 1000)) return null;
+    return claims;
+  } catch {
+    return null;
+  }
+}
+
+export function setWatchSessionCookie(reply: FastifyReply, token: string): void {
+  reply.setCookie(WATCH_SESSION_COOKIE_NAME, token, {
+    httpOnly: true,
+    sameSite: 'lax',
+    path: '/',
+    maxAge: WATCH_SESSION_TTL_SECONDS
+  });
+}
+
+export function clearWatchSessionCookie(reply: FastifyReply): void {
+  reply.clearCookie(WATCH_SESSION_COOKIE_NAME, { path: '/' });
+}
+
 export function hasSafeCsrfHeader(request: FastifyRequest): boolean {
   const method = request.method.toUpperCase();
   if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') return true;

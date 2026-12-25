@@ -32,3 +32,5 @@ playwright-report/
 Thumbs.db
 .vscode/
 .idea/
+!
+!data/PRE-DEMO-GATES.md

@@ -1,4 +1,6 @@
 import type { FastifyInstance } from 'fastify';
+import { requireRole } from '../auth/policy.ts';
+import { Errors } from '../http/errors.ts';
 import type { AppContext } from '../context.ts';
 import type { FieldIoTService } from '../services/field-iot.service.ts';
 
@@ -8,7 +10,51 @@ export function registerFieldIoTRoutes(
   fieldIoTService: FieldIoTService
 ): void {
   app.post('/api/v1/field-iot/uplink', async (request) => {
-    const user = ctx.requireAuth(request);
-    return fieldIoTService.ingestUplink(request.body, user, ctx.clockService.nowMs());
+    const now = ctx.clockService.nowMs();
+
+    // Existing operator/admin path is unchanged (same role check, same audit action).
+    const user = ctx.tryAuth(request);
+    if (user) {
+      requireRole(
+        user,
+        ['operations_room_operator', 'system_admin'],
+        ctx.auditService,
+        now,
+        'field_iot_uplink',
+        'field_iot_events'
+      );
+      return fieldIoTService.ingestUplink(request.body, user, now);
+    }
+
+    // Watch-scoped pilgrim session (D-052): body.watchId must equal the session's watch.
+    const session = ctx.tryWatchSession(request);
+    if (!session) throw Errors.unauthorized();
+    const body = request.body as { watchId?: unknown } | null;
+    if (!body || typeof body !== 'object' || body.watchId !== session.watchId) {
+      ctx.auditService.log({
+        actorUserId: null,
+        actorRole: 'watch_device',
+        actorHotelId: null,
+        action: 'field_iot_uplink',
+        targetType: 'field_iot_events',
+        targetId: typeof body?.watchId === 'string' ? body.watchId : null,
+        outcome: 'denied',
+        simTimestampMs: now,
+        metadata: { reason: 'watch_session_scope_mismatch', sessionWatchId: session.watchId }
+      });
+      throw Errors.forbidden(
+        'Watch session may only report for its own watch',
+        'جلسة الساعة مسموح لها بالإبلاغ عن ساعتها فقط'
+      );
+    }
+    return fieldIoTService.ingestUplink(
+      { ...(body as Record<string, unknown>), simTimestampMs: now },
+      null,
+      now,
+      {
+        watchId: session.watchId,
+        codeId: session.codeId
+      }
+    );
   });
 }

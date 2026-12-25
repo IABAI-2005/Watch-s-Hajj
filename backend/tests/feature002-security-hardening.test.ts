@@ -99,12 +99,13 @@ describe('Feature 002 Security Hardening (TDD Option 1)', () => {
       const hosSosCookie = await loginAs(inst.app, 'hos_sos');
       const hosMonCookie = await loginAs(inst.app, 'hos_mon');
 
-      // Ensure H-SOS and H-MON start with cap_journey_operations = 0
+      // Ensure H-SOS and H-MON have cap_journey_operations: H-MON = 1 (Step 8), H-SOS = 0
       const capCheck = inst.db
         .prepare("SELECT id, cap_journey_operations FROM hotels WHERE id IN ('H-SOS', 'H-MON')")
         .all() as Array<{ id: string; cap_journey_operations: number }>;
       for (const h of capCheck) {
-        expect(h.cap_journey_operations).toBe(0);
+        if (h.id === 'H-MON') expect(h.cap_journey_operations).toBe(1);
+        else expect(h.cap_journey_operations).toBe(0);
       }
 
       // Connect all 3 streams and wait for initial clock_tick

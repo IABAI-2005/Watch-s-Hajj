@@ -10,7 +10,13 @@ import { openDatabase, applySchema, type SqliteDb } from './db/client.ts';
 import { AuditService } from './services/audit.service.ts';
 import { SseBroadcaster } from './services/sse.ts';
 import { ClockService } from './services/clock.service.ts';
-import { hasSafeCsrfHeader, SESSION_COOKIE_NAME, verifySessionJwt } from './auth/jwt.ts';
+import {
+  hasSafeCsrfHeader,
+  SESSION_COOKIE_NAME,
+  WATCH_SESSION_COOKIE_NAME,
+  verifySessionJwt,
+  verifyWatchSessionJwt
+} from './auth/jwt.ts';
 import { AppError, Errors } from './http/errors.ts';
 import { createUserLoader, type AppContext } from './context.ts';
 import { registerAuthRoutes } from './routes/auth.routes.ts';
@@ -30,6 +36,7 @@ import { registerProvisioningRoutes } from './routes/provisioning.routes.ts';
 import { registerJourneyRoutes } from './routes/journey.routes.ts';
 import { registerFieldIoTRoutes } from './routes/field-iot.routes.ts';
 import { registerJourneyAlertRoutes } from './routes/journey-alert.routes.ts';
+import { registerPilgrimAccessRoutes } from './routes/pilgrim-access.routes.ts';
 import { CommandService } from './services/command.service.ts';
 import { AlertService } from './services/alert.service.ts';
 import { TimerService } from './services/timer.service.ts';
@@ -39,6 +46,7 @@ import { ReportService } from './services/report.service.ts';
 import { SimulationService } from './services/simulation.service.ts';
 import { JourneyAlertService } from './services/journey-alert.service.ts';
 import { FieldIoTService } from './services/field-iot.service.ts';
+import { WatchAccessService, type WatchSessionActor } from './services/watch-access.service.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -83,6 +91,32 @@ export async function buildApp(
     return user;
   };
 
+  const watchAccessService = new WatchAccessService(db, auditService);
+
+  const tryWatchSession = (request: FastifyRequest): WatchSessionActor | null => {
+    const token = request.cookies?.[WATCH_SESSION_COOKIE_NAME];
+    if (!token) return null;
+    const claims = verifyWatchSessionJwt(token, config.jwtSecret);
+    if (!claims) return null;
+    const session: WatchSessionActor = {
+      watchId: claims.watchId,
+      codeId: claims.codeId,
+      tokenUse: 'watch_device'
+    };
+    return watchAccessService.verifySession(session) ? session : null;
+  };
+
+  const requireWatchSession = (request: FastifyRequest): WatchSessionActor => {
+    const session = tryWatchSession(request);
+    if (!session) {
+      throw Errors.unauthorized(
+        'Watch session is missing, invalid, or has been revoked',
+        'جلسة الساعة مفقودة أو غير صالحة أو تم إبطالها'
+      );
+    }
+    return session;
+  };
+
   const ctx: AppContext = {
     config,
     db,
@@ -91,7 +125,9 @@ export async function buildApp(
     clockService,
     loadAuthUser,
     tryAuth,
-    requireAuth
+    requireAuth,
+    tryWatchSession,
+    requireWatchSession
   };
 
   const app = Fastify({ logger: false });
@@ -174,7 +210,7 @@ export async function buildApp(
     const timerService = new TimerService(db, alertService, sse);
     const journeyAlertService = new JourneyAlertService(db, auditService, sse);
     const fieldIoTService = new FieldIoTService(db, auditService, journeyAlertService);
-    const lifecycleService = new LifecycleService(db, auditService, alertService, sse);
+    const lifecycleService = new LifecycleService(db, auditService, alertService, sse, watchAccessService);
     const pdplService = new PdplService(db, config.fieldEncKey, auditService, sse);
     const reportService = new ReportService(db);
     const simulationService = new SimulationService(db, commandService, clockService, timerService);
@@ -198,6 +234,7 @@ export async function buildApp(
     registerJourneyRoutes(app, ctx, commandService);
     registerFieldIoTRoutes(app, ctx, fieldIoTService);
     registerJourneyAlertRoutes(app, ctx, journeyAlertService);
+    registerPilgrimAccessRoutes(app, ctx, watchAccessService);
   } else {
     for (const reg of options.registerExtraRoutes) {
       reg(app, ctx);

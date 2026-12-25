@@ -15,13 +15,14 @@ describe('Feature 002 US4 — 6 Roles x 6 Flags RBAC, Hotel Provisioning & Exclu
         hisInv: await loginAs(inst.app, 'his_inv')
       };
 
-      // 1. Existing hotels default cap_journey_operations = 0
+      // 1. H-MON (Al-Safwa) has cap_journey_operations = 1 per Step 8 / Section 8; all other hotels stay 0
       const hotels = inst.db
         .prepare('SELECT id, cap_journey_operations FROM hotels')
         .all() as Array<{ id: string; cap_journey_operations: number }>;
       expect(hotels.length).toBeGreaterThanOrEqual(3);
       for (const h of hotels) {
-        expect(h.cap_journey_operations).toBe(0);
+        if (h.id === 'H-MON') expect(h.cap_journey_operations).toBe(1);
+        else expect(h.cap_journey_operations).toBe(0);
       }
 
       // 2. While cap_journey_operations = 0, HOS is denied GET /journeys (403)

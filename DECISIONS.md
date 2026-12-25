@@ -548,6 +548,16 @@ This file records **confirmed decisions only**, each with its reasoning and date
   - **Honesty Rule:** Feature 002 may be declared **technically complete** once its software, simulation, tests, documentation, and feasibility deliverables meet approved acceptance criteria. Technical completion MUST **NEVER** be represented as production readiness, religious approval, legal compliance certification, or proven hardware readiness while external gates remain open.
 - **Reasoning:** Ensures rigorous, auditable engineering sign-off without blocking software progress on external reviews or over-claiming readiness.
 
+### D-052 — Pilgrim Phone Identity: Per-Watch Access Code Exchanged for a Watch-Scoped Session (Review 2026-12-25, Step 0)
+- **Date:** 2026-12-25
+- **Status:** **Approved for implementation** (Step 0 of `Smart-Pilgrim-Watch-Technical-Review.docx` section 8)
+- **Decision:** Option A. Each watch may be issued a high-entropy per-watch access code (operator/admin action, audited, stored only as a SHA-256 hash). The pilgrim opens `/p/<code>`; the server exchanges the code for an HTTP-only, SameSite=Lax, watch-scoped session cookie with a bounded TTL (12 h). The session carries no user role and cannot open operator routes. It authorizes only:
+  1. reading its own watch's minimal pilgrim state (watch ID, current ritual stage, state epoch, simulation time), and
+  2. submitting uplinks strictly for that watch (`watchId` must equal the session's watch) through the existing telemetry and Field IoT validation/deduplication/alert pipelines.
+  - The six existing roles remain unchanged; no seventh "pilgrim" role is added to `users`.
+  - Regenerating the code revokes all prior codes (and therefore sessions bound to them); codes are also revoked when the watch leaves the pilgrim (return/transfer/wipe). Operator/admin ingestion role checks are unchanged.
+- **Reasoning:** Matches the review's recommended lightest identity path, needs no password for an elderly pilgrim, keeps operator RBAC and audit trails intact, and is revocable server-side without rewriting history.
+
 ---
 
 ## Requirements Traceability to `IDEA.docx` (Active, Superseded & Deferred)

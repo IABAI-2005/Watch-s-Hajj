@@ -18,6 +18,8 @@ interface MapStatus {
   minZoom?: number | null;
   maxZoom?: number | null;
   message?: string;
+  /** True only in the static browser demo where no real map tiles exist. */
+  staticDemo?: boolean;
 }
 
 let pmtilesProtocolRegistered = false;
@@ -152,6 +154,26 @@ export function OfflineMapView({ watches, route = [] }: { watches: WatchItem[]; 
   }
 
   if (!status.installed) {
+    if (status.staticDemo) {
+      // Honest labeling (Review section 10 defect 6): this is a browser-only demo limitation,
+      // not a broken or missing map on a running server.
+      return (
+        <div
+          data-testid="offline-map-static-demo-banner"
+          className="rounded-xl border border-sky-300 bg-sky-50 p-4 text-xs text-sky-950"
+        >
+          <div className="mb-1 flex items-center gap-1.5 font-bold">
+            <MapPin className="h-4 w-4" aria-hidden="true" />
+            {t('map.staticDemoTitle')}
+          </div>
+          <p>{t('map.staticDemoBody')}</p>
+          <p className="mt-2 text-sky-900">{status.message}</p>
+          <p className="mt-2 font-mono text-[11px] text-sky-800">
+            {t('map.syntheticPositionsLoaded', { count: watches.filter((w) => w.last_lat != null).length })}
+          </p>
+        </div>
+      );
+    }
     return (
       <div
         data-testid="offline-map-missing-banner"

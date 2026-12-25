@@ -161,7 +161,8 @@ export class AlertService {
     const lowBattThreshold = this.resolveSettingNumber('low_battery_pct', 20);
 
     // Handle auto-clear on recovery for low_battery and lost_connection (D-009, D-015)
-    if (payload.batteryPct > lowBattThreshold) {
+    // A null battery reading is unknown and must not trigger either recovery or low-battery rules.
+    if (payload.batteryPct !== null && payload.batteryPct > lowBattThreshold) {
       this.autoClearOpenAlert(watchId, 'low_battery', 'battery_recovered', payload.simTimestampMs);
     }
     if (payload.connectionStatus === 'connected') {
@@ -190,7 +191,7 @@ export class AlertService {
         lon: payload.lon,
         simNowMs: payload.simTimestampMs
       });
-    } else if (payload.eventType === 'battery_low' || payload.batteryPct <= lowBattThreshold) {
+    } else if (payload.eventType === 'battery_low' || (payload.batteryPct !== null && payload.batteryPct <= lowBattThreshold)) {
       this.openOrAppendAlert('low_battery', {
         watchId,
         assignmentId,

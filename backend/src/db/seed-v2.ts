@@ -8,7 +8,8 @@
  * - Uses `ON CONFLICT DO NOTHING` (NOT `INSERT OR IGNORE`) so foreign-key/CHECK failures
  *   throw and roll back the enclosing transaction instead of failing silently.
  * - Records `feature002_bootstrap_version = '2.0.0'` only as the final step after all inserts succeed.
- * - Keeps `hotels.cap_journey_operations = 0` on all existing Feature 001 hotels (D-043).
+ * - Fresh seed (seed.ts) enables `cap_journey_operations = 1` on exactly one demo hotel (H-MON);
+ *   legacy Feature 001 upgrades keep every existing hotel at the column default 0 (D-043).
  */
 
 import {
