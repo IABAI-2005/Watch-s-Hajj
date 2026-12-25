@@ -1,6 +1,10 @@
 # Smart Pilgrim Watch
 
+[![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/IABAI-2005/Watch-s-Hajj?quickstart=1)
+
 Local software simulation for the Smart Pilgrim Watch project. It includes an Arabic/English role-based web app, a Fastify API, a SQLite database, and deterministic synthetic data.
+
+**Run the complete project (real backend + SQLite + frontend + offline map) with one link — no install:** open **https://codespaces.new/IABAI-2005/Watch-s-Hajj?quickstart=1**, sign in with GitHub, wait for setup, then open the forwarded port **3000** preview. Login with `ops` / `ismail1*`.
 
 ## Requirements
 
@@ -31,10 +35,11 @@ GitHub Pages is static-only, so the complete Node/Fastify + SQLite backend is ex
    - The job builds the project, starts the real backend (`backend/dist/index.js`) with the offline map data and fresh throwaway secrets, then exposes port 3000 through a Cloudflare quick tunnel.
    - The live URL is posted as a comment on the tracking issue **“Full-stack public demo — live link (temporary)”** (and in the job summary). It stays online for up to ~6 hours per run; starting a new run replaces the link.
    - Demo accounts and password are the same as below (`ismail1*`). All data is synthetic and the database resets on every run.
-2. **GitHub Codespaces (interactive, full IDE)**
-   - Open https://codespaces.new/IABAI-2005/Watch-s-Hajj — `.devcontainer/devcontainer.json` installs, builds, and starts the full stack on port 3000 automatically via `scripts/codespace-start.sh`.
+2. **GitHub Codespaces — one-click link to send to anyone who should run the whole project themselves**
+   - Share: **https://codespaces.new/IABAI-2005/Watch-s-Hajj?quickstart=1**
+   - The recipient signs in with a free GitHub account. `.devcontainer/devcontainer.json` runs `npm ci && npm run build` automatically, then `scripts/codespace-start.sh` generates throwaway local `.env` secrets and starts the real full stack on port 3000. The port preview opens automatically (or click the globe icon on port 3000 in the **Ports** tab).
    - In the **Ports** tab, right-click port 3000 → **Port Visibility → Public** to get a shareable `https://…-3000.app.github.dev` URL (or run `gh codespace ports visibility 3000:public -c <codespace-name>`).
-   - A Codespace keeps running while open (free monthly quota applies).
+   - Each person gets their own isolated copy and database. A Codespace keeps running while open (free monthly quota applies).
 
 For a permanent custom domain with the real backend, deploy the same repo to any Node host (Render, Railway, Fly.io, VPS) with `npm run build && node backend/dist/index.js`, plus `JWT_SECRET` and `FIELD_ENC_KEY_BASE64` environment variables.
 
