@@ -1,0 +1,143 @@
+name: Full-stack public demo (temporary public link)
+
+# Runs the REAL project (Fastify API + SQLite + built frontend + offline map) on a
+# GitHub-hosted runner, generates throwaway secrets, and exposes port 3000 through a
+# Cloudflare quick tunnel so anyone can open the complete app on any device.
+# The URL is posted as a comment on the tracking issue and lives for the job duration
+# (max ~6 hours per run on GitHub-hosted runners).
+
+on:
+  workflow_dispatch:
+    inputs:
+      duration_minutes:
+        description: 'How long to keep the public full-stack URL alive (max 350)'
+        required: false
+        default: '330'
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: fullstack-public-demo
+  cancel-in-progress: true
+
+jobs:
+  serve:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build shared watch-core package
+        run: npm --workspace=packages/watch-core run build
+
+      - name: Build frontend (full-stack mode, no static demo flag)
+        run: npm --workspace=frontend run build
+
+      - name: Build backend
+        run: npm --workspace=backend run build
+
+      - name: Start full stack and publish temporary public URL
+        timeout-minutes: 352
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DURATION_MINUTES: ${{ inputs.duration_minutes }}
+        run: |
+          set -euo pipefail
+
+          export PORT=3000
+          export HOST=127.0.0.1
+          export NODE_ENV=production
+          export DB_PATH=data/demo/spw-demo.sqlite
+          export MAP_DATA_DIR=data/map
+          # Throwaway per-run demo secrets (never committed, never reused).
+          export JWT_SECRET="$(openssl rand -hex 32)"
+          export FIELD_ENC_KEY_BASE64="$(openssl rand -base64 32)"
+          export GEMINI_API_KEY=""
+
+          node backend/dist/index.js > /tmp/backend.log 2>&1 &
+          BACKEND_PID=$!
+
+          healthy=""
+          for i in $(seq 1 45); do
+            if curl -fsS http://127.0.0.1:3000/api/v1/health >/dev/null 2>&1; then healthy=1; break; fi
+            sleep 1
+          done
+          if [ -z "$healthy" ]; then
+            echo "Backend failed to start"
+            cat /tmp/backend.log
+            exit 1
+          fi
+
+          curl -fsSL -o /tmp/cloudflared https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64
+          chmod +x /tmp/cloudflared
+          /tmp/cloudflared tunnel --url http://127.0.0.1:3000 --no-autoupdate > /tmp/tunnel.log 2>&1 &
+          TUNNEL_PID=$!
+
+          URL=""
+          for i in $(seq 1 60); do
+            URL="$(grep -oE 'https://[a-z0-9-]+\.trycloudflare\.com' /tmp/tunnel.log | head -1 || true)"
+            if [ -n "$URL" ]; then break; fi
+            if ! kill -0 "$TUNNEL_PID" 2>/dev/null; then break; fi
+            sleep 2
+          done
+          if [ -z "$URL" ]; then
+            echo "Cloudflare tunnel failed to produce a URL"
+            cat /tmp/tunnel.log
+            exit 1
+          fi
+
+          public_ok=""
+          for i in $(seq 1 30); do
+            if curl -fsS --max-time 10 "$URL/api/v1/health" >/dev/null 2>&1; then public_ok=1; break; fi
+            sleep 2
+          done
+          if [ -z "$public_ok" ]; then
+            echo "Public URL did not become reachable: $URL"
+            cat /tmp/tunnel.log
+            exit 1
+          fi
+
+          echo "Full-stack public URL: $URL"
+
+          ISSUE="$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search 'Full-stack public demo in:title' --json number --jq '.[0].number // empty')"
+          if [ -z "$ISSUE" ]; then
+            ISSUE_URL="$(gh issue create --repo "$GITHUB_REPOSITORY" --title 'Full-stack public demo — live link (temporary)' --body 'This issue is updated by the Full-stack public demo workflow. Each run posts a fresh temporary public URL for the complete app (Fastify API + SQLite + frontend + offline map), live for up to ~6 hours. For the permanent static link and local run steps see README.md.')"
+            ISSUE="${ISSUE_URL##*/}"
+          fi
+
+          BODY="$(cat <<EOF
+          **Full-stack app is live:** $URL
+
+          - Real Fastify API + SQLite + built frontend + offline map, running on GitHub Actions for this workflow run only (expires when the job ends, max ~6h).
+          - Demo accounts: ops, admin, viewer, supervisor1, his_inv, hos_mon, hos_sos — password: ismail1*
+          - Workflow run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}
+          EOF
+          )"
+          gh issue comment "$ISSUE" --repo "$GITHUB_REPOSITORY" --body "$BODY"
+
+          echo "### Full-stack live demo (temporary): $URL" >> "$GITHUB_STEP_SUMMARY"
+
+          DURATION_MINUTES="${DURATION_MINUTES:-330}"
+          if [ "$DURATION_MINUTES" -gt 350 ]; then DURATION_MINUTES=350; fi
+          END=$((SECONDS + DURATION_MINUTES * 60))
+          while [ "$SECONDS" -lt "$END" ]; do
+            if ! kill -0 "$BACKEND_PID" 2>/dev/null; then
+              echo "Backend exited"; tail -n 40 /tmp/backend.log; break
+            fi
+            if ! kill -0 "$TUNNEL_PID" 2>/dev/null; then
+              echo "Tunnel exited"; tail -n 40 /tmp/tunnel.log; break
+            fi
+            sleep 30
+          done
+          echo "Demo window finished for $URL"

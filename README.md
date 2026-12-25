@@ -22,6 +22,22 @@ Open **https://iabai-2005.github.io/Watch-s-Hajj/** on any device (phone, tablet
 
 This page is built from `main` by `.github/workflows/deploy-pages.yml` with `VITE_STATIC_DEMO=1` and `VITE_BASE_PATH=/Watch-s-Hajj/`. The browser runs a bundled synthetic backend (`frontend/src/static/demoBackend.ts` + `fixtures.json`) that mirrors the Fastify API: all demo accounts below with password `ismail1*`, role-scoped dashboards, alert/journey actions, telemetry uplinks, the bounded assistant, and the simulation clock. Changes persist in `localStorage` and **Reset demo data** restores the seed. Offline map tiles are not part of the static demo. Normal builds (`npm run build`) and the Playwright e2e suites keep using the real backend at `127.0.0.1:3000` because the static backend only activates with the build flag.
 
+## Run the full stack publicly from GitHub (real backend)
+
+GitHub Pages is static-only, so the complete Node/Fastify + SQLite backend is exposed publicly in two GitHub-native ways:
+
+1. **Temporary public link via GitHub Actions (no local setup)**
+   - Go to **Actions → Full-stack public demo (temporary public link) → Run workflow** (or run `gh workflow run fullstack-public-demo.yml`).
+   - The job builds the project, starts the real backend (`backend/dist/index.js`) with the offline map data and fresh throwaway secrets, then exposes port 3000 through a Cloudflare quick tunnel.
+   - The live URL is posted as a comment on the tracking issue **“Full-stack public demo — live link (temporary)”** (and in the job summary). It stays online for up to ~6 hours per run; starting a new run replaces the link.
+   - Demo accounts and password are the same as below (`ismail1*`). All data is synthetic and the database resets on every run.
+2. **GitHub Codespaces (interactive, full IDE)**
+   - Open https://codespaces.new/IABAI-2005/Watch-s-Hajj — `.devcontainer/devcontainer.json` installs, builds, and starts the full stack on port 3000 automatically via `scripts/codespace-start.sh`.
+   - In the **Ports** tab, right-click port 3000 → **Port Visibility → Public** to get a shareable `https://…-3000.app.github.dev` URL (or run `gh codespace ports visibility 3000:public -c <codespace-name>`).
+   - A Codespace keeps running while open (free monthly quota applies).
+
+For a permanent custom domain with the real backend, deploy the same repo to any Node host (Render, Railway, Fly.io, VPS) with `npm run build && node backend/dist/index.js`, plus `JWT_SECRET` and `FIELD_ENC_KEY_BASE64` environment variables.
+
 ## Reset a separate demo database
 
 Run `npm run db:reset:demo`. This creates or replaces only `data/demo/spw-demo.sqlite` with the built-in synthetic dataset. The command refuses to target the configured project database. To use this database in the app, set `DB_PATH=data/demo/spw-demo.sqlite` in `.env` and restart the API. When the app is already running on that isolated demo database, OPS and ADM can also use **Reset demo data** in the top bar; the app asks before clearing demo changes and history.

@@ -1,0 +1,13 @@
+{
+  "name": "Smart Pilgrim Watch (full stack)",
+  "image": "mcr.microsoft.com/devcontainers/javascript-node:24",
+  "forwardPorts": [3000],
+  "portsAttributes": {
+    "3000": {
+      "label": "Smart Pilgrim Watch (API + frontend)",
+      "onAutoForward": "openPreview"
+    }
+  },
+  "postCreateCommand": "npm ci && npm run build",
+  "postStartCommand": "bash scripts/codespace-start.sh"
+}
