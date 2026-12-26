@@ -9,3 +9,5 @@ export * from './ritual-engine.ts';
 export * from './audio-guidance.ts';
 export * from './bounded-assistant.ts';
 export * from './assistant-benchmark.ts';
+export * from './decision-engine.ts';
+export * from './outbox-engine.ts';

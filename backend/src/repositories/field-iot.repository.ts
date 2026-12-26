@@ -12,10 +12,16 @@ export interface FieldIoTEventRow {
     | 'guide_referral'
     | 'ritual_sequence_conflict'
     | 'confirmation_reversal_notice'
-    | 'operational_sync_ack';
+    | 'operational_sync_ack'
+    | 'pilgrim_lost'
+    | 'pilgrim_exhausted'
+    | 'pilgrim_need_help'
+    | 'pilgrim_finished';
   compact_payload_json: string;
   sim_timestamp_ms: number;
   ingested_wall_at: string;
+  recorded_at_ms: number | null;
+  gps_timestamp_ms: number | null;
 }
 
 export class FieldIoTRepository {
@@ -40,6 +46,8 @@ export class FieldIoTRepository {
     eventType: FieldIoTEventRow['event_type'];
     compactPayload: Record<string, unknown>;
     simTimestampMs: number;
+    recordedAtMs?: number | null;
+    gpsTimestampMs?: number | null;
   }): { inserted: boolean; row: FieldIoTEventRow } {
     const existing = this.findByClientEvent(input.watchId, input.clientEventId);
     if (existing) {
@@ -49,8 +57,9 @@ export class FieldIoTRepository {
       .prepare(`
         INSERT INTO field_iot_events (
           watch_id, journey_id, pilgrim_id, client_event_id, state_epoch,
-          event_type, compact_payload_json, sim_timestamp_ms, ingested_wall_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+          event_type, compact_payload_json, sim_timestamp_ms, ingested_wall_at,
+          recorded_at_ms, gps_timestamp_ms
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `)
       .run(
         input.watchId,
@@ -61,7 +70,13 @@ export class FieldIoTRepository {
         input.eventType,
         JSON.stringify(input.compactPayload),
         input.simTimestampMs,
-        new Date().toISOString()
+        new Date().toISOString(),
+        typeof input.recordedAtMs === 'number' && Number.isFinite(input.recordedAtMs)
+          ? input.recordedAtMs
+          : input.simTimestampMs,
+        typeof input.gpsTimestampMs === 'number' && Number.isFinite(input.gpsTimestampMs)
+          ? input.gpsTimestampMs
+          : null
       );
     return { inserted: true, row: this.findByClientEvent(input.watchId, input.clientEventId)! };
   }

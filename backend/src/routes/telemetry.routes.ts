@@ -18,21 +18,25 @@ export function registerTelemetryRoutes(
     const now = ctx.clockService.nowMs();
     const user = ctx.tryAuth(request);
 
-    if (user) {
-      requireRole(
-        user,
-        ['operations_room_operator', 'system_admin'],
-        ctx.auditService,
-        now,
-        'telemetry_uplink',
-        'watch',
-        payload?.watchId ?? undefined
-      );
+    if (user && (user.role === 'operations_room_operator' || user.role === 'system_admin')) {
       return commandService.ingestUplink(payload);
     }
 
     const session = ctx.tryWatchSession(request);
-    if (!session) throw Errors.unauthorized();
+    if (!session) {
+      if (user) {
+        requireRole(
+          user,
+          ['operations_room_operator', 'system_admin'],
+          ctx.auditService,
+          now,
+          'telemetry_uplink',
+          'watch',
+          payload?.watchId ?? undefined
+        );
+      }
+      throw Errors.unauthorized();
+    }
 
     if (!payload || typeof payload !== 'object' || payload.watchId !== session.watchId) {
       ctx.auditService.log({
@@ -52,9 +56,25 @@ export function registerTelemetryRoutes(
       );
     }
 
-    // A phone has no authoritative simulation clock: stamp with the server simulation clock
-    // so alert escalation thresholds (measured on sim time) stay consistent.
-    const result = commandService.ingestUplink({ ...payload, simTimestampMs: now });
+    // A phone has no authoritative simulation clock: stamp `simTimestampMs` with the server
+    // simulation clock for escalation consistency, while NEVER overwriting device `recordedAtMs`
+    // or `gpsTimestampMs` (D-056).
+    const recordedAtMs =
+      typeof payload.recordedAtMs === 'number' && Number.isFinite(payload.recordedAtMs)
+        ? payload.recordedAtMs
+        : undefined;
+    const gpsTimestampMs =
+      typeof payload.gpsTimestampMs === 'number' && Number.isFinite(payload.gpsTimestampMs)
+        ? payload.gpsTimestampMs
+        : payload.gpsTimestampMs === null
+          ? null
+          : undefined;
+    const result = commandService.ingestUplink({
+      ...payload,
+      simTimestampMs: now,
+      recordedAtMs,
+      gpsTimestampMs
+    });
     ctx.auditService.log({
       actorUserId: null,
       actorRole: 'watch_device',

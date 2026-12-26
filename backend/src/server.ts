@@ -37,6 +37,7 @@ import { registerJourneyRoutes } from './routes/journey.routes.ts';
 import { registerFieldIoTRoutes } from './routes/field-iot.routes.ts';
 import { registerJourneyAlertRoutes } from './routes/journey-alert.routes.ts';
 import { registerPilgrimAccessRoutes } from './routes/pilgrim-access.routes.ts';
+import { registerHotelPackageRoutes } from './routes/hotel-package.routes.ts';
 import { CommandService } from './services/command.service.ts';
 import { AlertService } from './services/alert.service.ts';
 import { TimerService } from './services/timer.service.ts';
@@ -47,6 +48,7 @@ import { SimulationService } from './services/simulation.service.ts';
 import { JourneyAlertService } from './services/journey-alert.service.ts';
 import { FieldIoTService } from './services/field-iot.service.ts';
 import { WatchAccessService, type WatchSessionActor } from './services/watch-access.service.ts';
+import { HotelPackageService } from './services/hotel-package.service.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -214,6 +216,7 @@ export async function buildApp(
     const pdplService = new PdplService(db, config.fieldEncKey, auditService, sse);
     const reportService = new ReportService(db);
     const simulationService = new SimulationService(db, commandService, clockService, timerService);
+    const hotelPackageService = new HotelPackageService(db, auditService, config.mapDataDir);
 
     timerService.setJourneyAlertService(journeyAlertService);
     commandService.setTelemetryEventHook((input) => alertService.handleTelemetryEvent(input));
@@ -235,6 +238,7 @@ export async function buildApp(
     registerFieldIoTRoutes(app, ctx, fieldIoTService);
     registerJourneyAlertRoutes(app, ctx, journeyAlertService);
     registerPilgrimAccessRoutes(app, ctx, watchAccessService);
+    registerHotelPackageRoutes(app, ctx, hotelPackageService);
   } else {
     for (const reg of options.registerExtraRoutes) {
       reg(app, ctx);

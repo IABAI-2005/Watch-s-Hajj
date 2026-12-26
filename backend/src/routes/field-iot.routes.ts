@@ -14,21 +14,25 @@ export function registerFieldIoTRoutes(
 
     // Existing operator/admin path is unchanged (same role check, same audit action).
     const user = ctx.tryAuth(request);
-    if (user) {
-      requireRole(
-        user,
-        ['operations_room_operator', 'system_admin'],
-        ctx.auditService,
-        now,
-        'field_iot_uplink',
-        'field_iot_events'
-      );
+    if (user && (user.role === 'operations_room_operator' || user.role === 'system_admin')) {
       return fieldIoTService.ingestUplink(request.body, user, now);
     }
 
     // Watch-scoped pilgrim session (D-052): body.watchId must equal the session's watch.
     const session = ctx.tryWatchSession(request);
-    if (!session) throw Errors.unauthorized();
+    if (!session) {
+      if (user) {
+        requireRole(
+          user,
+          ['operations_room_operator', 'system_admin'],
+          ctx.auditService,
+          now,
+          'field_iot_uplink',
+          'field_iot_events'
+        );
+      }
+      throw Errors.unauthorized();
+    }
     const body = request.body as { watchId?: unknown } | null;
     if (!body || typeof body !== 'object' || body.watchId !== session.watchId) {
       ctx.auditService.log({
@@ -47,8 +51,23 @@ export function registerFieldIoTRoutes(
         'جلسة الساعة مسموح لها بالإبلاغ عن ساعتها فقط'
       );
     }
+    const rawRecord = body as Record<string, unknown>;
     return fieldIoTService.ingestUplink(
-      { ...(body as Record<string, unknown>), simTimestampMs: now },
+      {
+        ...rawRecord,
+        simTimestampMs: now,
+        // Preserve device recordedAtMs and optional gpsTimestampMs without overwrite (D-056)
+        recordedAtMs:
+          typeof rawRecord.recordedAtMs === 'number' && Number.isFinite(rawRecord.recordedAtMs)
+            ? rawRecord.recordedAtMs
+            : undefined,
+        gpsTimestampMs:
+          typeof rawRecord.gpsTimestampMs === 'number' && Number.isFinite(rawRecord.gpsTimestampMs)
+            ? rawRecord.gpsTimestampMs
+            : rawRecord.gpsTimestampMs === null
+              ? null
+              : undefined
+      },
       null,
       now,
       {

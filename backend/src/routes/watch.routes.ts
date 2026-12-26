@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import type { WaypointRoute } from '@spw/watch-core';
 import { requireRole, requireSameHotel } from '../auth/policy.ts';
@@ -235,9 +236,52 @@ export function registerWatchRoutes(
     const body = (request.body ?? {}) as { routeId?: string };
     if (!body.routeId) throw Errors.validation('routeId is required', 'معرف المسار مطلوب');
     const r = ctx.db
-      .prepare('SELECT id, version, waypoints_json, published_at_sim_ms FROM waypoint_routes WHERE id = ?')
-      .get(body.routeId) as { id: string; version: number; waypoints_json: string; published_at_sim_ms: number } | undefined;
+      .prepare('SELECT id, hotel_id, is_approved, version, waypoints_json, published_at_sim_ms FROM waypoint_routes WHERE id = ?')
+      .get(body.routeId) as {
+      id: string;
+      hotel_id: string | null;
+      is_approved: number;
+      version: number;
+      waypoints_json: string;
+      published_at_sim_ms: number;
+    } | undefined;
     if (!r) throw Errors.notFound('Route not found', 'المسار غير موجود');
+
+    // D-053: Only OPS/ADM-approved routes may be synced/provisioned onto watches.
+    if (Number(r.is_approved) !== 1) {
+      ctx.auditService.log({
+        actorUserId: user.id,
+        actorRole: user.role,
+        actorHotelId: user.hotelId,
+        action: 'watch_route_sync',
+        targetType: 'route',
+        targetId: r.id,
+        outcome: 'denied',
+        simTimestampMs: ctx.clockService.nowMs(),
+        metadata: { reason: 'route_not_approved', watchId: id }
+      });
+      throw Errors.forbidden(
+        'Only OPS/ADM-approved routes can be synced to watches',
+        'لا يمكن مزامنة إلا المسارات المعتمدة من العمليات أو الإدارة'
+      );
+    }
+    if (user.role === 'hotel_inventory_staff' && r.hotel_id !== null && r.hotel_id !== user.hotelId) {
+      ctx.auditService.log({
+        actorUserId: user.id,
+        actorRole: user.role,
+        actorHotelId: user.hotelId,
+        action: 'watch_route_sync',
+        targetType: 'route',
+        targetId: r.id,
+        outcome: 'denied',
+        simTimestampMs: ctx.clockService.nowMs(),
+        metadata: { reason: 'cross_hotel_route_blocked', watchId: id, routeHotelId: r.hotel_id }
+      });
+      throw Errors.forbidden(
+        'Cannot sync another hotel route to this watch',
+        'لا يمكن مزامنة مسار فندق آخر على هذه الساعة'
+      );
+    }
 
     const route: WaypointRoute = {
       id: r.id,
@@ -255,5 +299,285 @@ export function registerWatchRoutes(
       simNowMs: ctx.clockService.nowMs()
     });
     return { command: cmd };
+  });
+
+  const authorizeWatchHandoverOrWipeAccess = (
+    user: ReturnType<typeof ctx.requireAuth>,
+    watchId: string,
+    action: string,
+    simNowMs: number
+  ) => {
+    requireRole(
+      user,
+      ['hotel_inventory_staff', 'hotel_operations_staff', 'operations_room_operator', 'system_admin'],
+      ctx.auditService,
+      simNowMs,
+      action,
+      'watch',
+      watchId
+    );
+    const watch = lifecycleService.watchRepo.findById(watchId);
+    if (!watch) throw Errors.notFound('Watch not found', 'الساعة غير موجودة');
+    if (user.role === 'hotel_inventory_staff' || user.role === 'hotel_operations_staff') {
+      requireSameHotel(
+        user,
+        (watch.current_hotel_id as string | null) ?? null,
+        ctx.auditService,
+        simNowMs,
+        action,
+        'watch',
+        watchId
+      );
+    }
+    return watch;
+  };
+
+  // Feature 003 Phase 3 T3.4 — Staff handover readiness checklist (zero location/SOS/ritual history exposed to HIS)
+  app.post('/api/v1/watches/:id/handover', async (request) => {
+    const user = ctx.requireAuth(request);
+    const simNowMs = ctx.clockService.nowMs();
+    const { id } = request.params as { id: string };
+    const watch = authorizeWatchHandoverOrWipeAccess(user, id, 'watch_handover_record', simNowMs);
+
+    const body = (request.body ?? {}) as {
+      packageId?: unknown;
+      packageComplete?: boolean;
+      gpsPermissionOk?: boolean;
+      soundTestOk?: boolean;
+      airplaneReloadOk?: boolean;
+    };
+    let validatedPackageId: string | null = null;
+    if (body.packageId !== undefined && body.packageId !== null) {
+      if (typeof body.packageId !== 'string' || !body.packageId.trim()) {
+        throw Errors.validation('packageId must be a non-empty string', 'معرف الحزمة غير صالح');
+      }
+      const pkgId = body.packageId.trim();
+      const pkgRow = ctx.db
+        .prepare('SELECT id, hotel_id FROM hotel_packages WHERE id = ?')
+        .get(pkgId) as { id: string; hotel_id: string } | undefined;
+      if (!pkgRow) {
+        throw Errors.notFound('Hotel package not found', 'حزمة الفندق غير موجودة');
+      }
+      if (watch.current_hotel_id && pkgRow.hotel_id !== watch.current_hotel_id) {
+        ctx.auditService.log({
+          actorUserId: user.id,
+          actorRole: user.role,
+          actorHotelId: user.hotelId,
+          action: 'watch_handover_record',
+          targetType: 'hotel_package',
+          targetId: pkgId,
+          outcome: 'denied',
+          simTimestampMs: simNowMs,
+          metadata: { reason: 'cross_hotel_package_blocked', watchId: id }
+        });
+        throw Errors.forbidden(
+          'Hotel package does not belong to the watch hotel',
+          'حزمة الفندق لا تخص فندق هذه الساعة'
+        );
+      }
+      validatedPackageId = pkgRow.id;
+    }
+
+    const packageComplete = body.packageComplete === true ? 1 : 0;
+    const gpsPermissionOk = body.gpsPermissionOk === true ? 1 : 0;
+    const soundTestOk = body.soundTestOk === true ? 1 : 0;
+    const airplaneReloadOk = body.airplaneReloadOk === true ? 1 : 0;
+    const status =
+      packageComplete === 1 && gpsPermissionOk === 1 && soundTestOk === 1 && airplaneReloadOk === 1
+        ? 'ready'
+        : 'pending';
+    const handoverId = `HO-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
+    const wallTimestamp = new Date().toISOString();
+
+    ctx.db
+      .prepare(`
+        INSERT INTO watch_handovers (
+          id, watch_id, hotel_id, package_id,
+          package_complete, gps_permission_ok, sound_test_ok, airplane_reload_ok,
+          status, verified_by_user_id, sim_timestamp_ms, wall_timestamp
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `)
+      .run(
+        handoverId,
+        id,
+        (watch.current_hotel_id as string | null) ?? null,
+        validatedPackageId,
+        packageComplete,
+        gpsPermissionOk,
+        soundTestOk,
+        airplaneReloadOk,
+        status,
+        user.id,
+        simNowMs,
+        wallTimestamp
+      );
+
+    ctx.auditService.log({
+      actorUserId: user.id,
+      actorRole: user.role,
+      actorHotelId: user.hotelId,
+      action: 'watch_handover_recorded',
+      targetType: 'watch_handovers',
+      targetId: handoverId,
+      outcome: 'allowed',
+      simTimestampMs: simNowMs,
+      metadata: { watchId: id, status, packageComplete, gpsPermissionOk, soundTestOk, airplaneReloadOk }
+    });
+
+    return {
+      handover: {
+        id: handoverId,
+        watchId: id,
+        hotelId: (watch.current_hotel_id as string | null) ?? null,
+        packageId: validatedPackageId,
+        packageComplete: packageComplete === 1,
+        gpsPermissionOk: gpsPermissionOk === 1,
+        soundTestOk: soundTestOk === 1,
+        airplaneReloadOk: airplaneReloadOk === 1,
+        status,
+        verifiedByUserId: user.id,
+        simTimestampMs: simNowMs,
+        wallTimestamp
+      }
+    };
+  });
+
+  app.get('/api/v1/watches/:id/handover/latest', async (request) => {
+    const user = ctx.requireAuth(request);
+    const simNowMs = ctx.clockService.nowMs();
+    const { id } = request.params as { id: string };
+    authorizeWatchHandoverOrWipeAccess(user, id, 'watch_handover_read', simNowMs);
+    const row = ctx.db
+      .prepare('SELECT * FROM watch_handovers WHERE watch_id = ? ORDER BY sim_timestamp_ms DESC, rowid DESC LIMIT 1')
+      .get(id) as Record<string, unknown> | undefined;
+    if (!row) return { handover: null };
+    return {
+      handover: {
+        id: String(row.id),
+        watchId: String(row.watch_id),
+        hotelId: (row.hotel_id as string | null) ?? null,
+        packageId: (row.package_id as string | null) ?? null,
+        packageComplete: Number(row.package_complete) === 1,
+        gpsPermissionOk: Number(row.gps_permission_ok) === 1,
+        soundTestOk: Number(row.sound_test_ok) === 1,
+        airplaneReloadOk: Number(row.airplane_reload_ok) === 1,
+        status: String(row.status),
+        verifiedByUserId: String(row.verified_by_user_id),
+        simTimestampMs: Number(row.sim_timestamp_ms),
+        wallTimestamp: String(row.wall_timestamp)
+      }
+    };
+  });
+
+  // Feature 003 Phase 3 T3.5 — Honest device wipe report (server computes wipe_confirmed = indexeddb && cache)
+  app.post('/api/v1/watches/:id/wipe-report', async (request) => {
+    const user = ctx.requireAuth(request);
+    const simNowMs = ctx.clockService.nowMs();
+    const { id } = request.params as { id: string };
+    const watch = authorizeWatchHandoverOrWipeAccess(user, id, 'watch_device_wipe_report', simNowMs);
+
+    const body = (request.body ?? {}) as {
+      unsentEventsAction?: string;
+      unsentEventsCount?: number;
+      indexeddbWiped?: boolean;
+      cacheWiped?: boolean;
+      failureNote?: string | null;
+    };
+    const action = body.unsentEventsAction;
+    if (action !== 'none' && action !== 'flushed' && action !== 'handed_over') {
+      throw Errors.validation(
+        "unsentEventsAction must be 'none', 'flushed', or 'handed_over'",
+        'إجراء الأحداث غير المرسلة غير صالح'
+      );
+    }
+    const unsentEventsCount =
+      typeof body.unsentEventsCount === 'number' && Number.isInteger(body.unsentEventsCount) && body.unsentEventsCount >= 0
+        ? body.unsentEventsCount
+        : 0;
+    const indexeddbWiped = body.indexeddbWiped === true ? 1 : 0;
+    const cacheWiped = body.cacheWiped === true ? 1 : 0;
+    // Server computes wipe_confirmed strictly from the two verified deletion booleans (D-056, FR-027)
+    const wipeConfirmed = indexeddbWiped === 1 && cacheWiped === 1 ? 1 : 0;
+    const failureNote = typeof body.failureNote === 'string' && body.failureNote.trim() ? body.failureNote.trim() : null;
+    const wipeId = `WIPE-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
+    const wallTimestamp = new Date().toISOString();
+
+    ctx.db
+      .prepare(`
+        INSERT INTO watch_device_wipes (
+          id, watch_id, hotel_id, unsent_events_action, unsent_events_count,
+          indexeddb_wiped, cache_wiped, wipe_confirmed, failure_note,
+          actor_user_id, sim_timestamp_ms, wall_timestamp
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `)
+      .run(
+        wipeId,
+        id,
+        (watch.current_hotel_id as string | null) ?? null,
+        action,
+        unsentEventsCount,
+        indexeddbWiped,
+        cacheWiped,
+        wipeConfirmed,
+        failureNote,
+        user.id,
+        simNowMs,
+        wallTimestamp
+      );
+
+    ctx.auditService.log({
+      actorUserId: user.id,
+      actorRole: user.role,
+      actorHotelId: user.hotelId,
+      action: 'watch_device_wipe_reported',
+      targetType: 'watch_device_wipes',
+      targetId: wipeId,
+      outcome: 'allowed',
+      simTimestampMs: simNowMs,
+      metadata: { watchId: id, unsentEventsAction: action, unsentEventsCount, indexeddbWiped, cacheWiped, wipeConfirmed }
+    });
+
+    return {
+      wipeReport: {
+        id: wipeId,
+        watchId: id,
+        hotelId: (watch.current_hotel_id as string | null) ?? null,
+        unsentEventsAction: action,
+        unsentEventsCount,
+        indexeddbWiped: indexeddbWiped === 1,
+        cacheWiped: cacheWiped === 1,
+        wipeConfirmed: wipeConfirmed === 1,
+        failureNote,
+        actorUserId: user.id,
+        simTimestampMs: simNowMs,
+        wallTimestamp
+      }
+    };
+  });
+
+  app.get('/api/v1/watches/:id/wipe-reports', async (request) => {
+    const user = ctx.requireAuth(request);
+    const simNowMs = ctx.clockService.nowMs();
+    const { id } = request.params as { id: string };
+    authorizeWatchHandoverOrWipeAccess(user, id, 'watch_device_wipe_read', simNowMs);
+    const rows = ctx.db
+      .prepare('SELECT * FROM watch_device_wipes WHERE watch_id = ? ORDER BY sim_timestamp_ms DESC, rowid DESC')
+      .all(id) as Array<Record<string, unknown>>;
+    return {
+      wipeReports: rows.map((row) => ({
+        id: String(row.id),
+        watchId: String(row.watch_id),
+        hotelId: (row.hotel_id as string | null) ?? null,
+        unsentEventsAction: String(row.unsent_events_action),
+        unsentEventsCount: Number(row.unsent_events_count),
+        indexeddbWiped: Number(row.indexeddb_wiped) === 1,
+        cacheWiped: Number(row.cache_wiped) === 1,
+        wipeConfirmed: Number(row.wipe_confirmed) === 1,
+        failureNote: (row.failure_note as string | null) ?? null,
+        actorUserId: String(row.actor_user_id),
+        simTimestampMs: Number(row.sim_timestamp_ms),
+        wallTimestamp: String(row.wall_timestamp)
+      }))
+    };
   });
 }

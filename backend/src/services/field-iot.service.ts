@@ -3,14 +3,27 @@ import type { SqliteDb } from '../db/client.ts';
 import { Errors } from '../http/errors.ts';
 import { FieldIoTRepository, type FieldIoTEventRow } from '../repositories/field-iot.repository.ts';
 import type { AuditService } from './audit.service.ts';
-import type { JourneyAlertService } from './journey-alert.service.ts';
+import {
+  JourneyAlertService
+} from './journey-alert.service.ts';
+import type { PresetHelpType } from '../repositories/journey-alert.repository.ts';
+
+const PRESET_HELP_COPY: Record<PresetHelpType, { en: string; ar: string }> = {
+  pilgrim_lost: { en: 'Pilgrim reported: I am lost', ar: 'أبلغ الحاج: أنا تائه' },
+  pilgrim_exhausted: { en: 'Pilgrim reported: I am exhausted', ar: 'أبلغ الحاج: تعبت' },
+  pilgrim_need_help: { en: 'Pilgrim reported: I need help', ar: 'أبلغ الحاج: أحتاج مساعدة' }
+};
 
 const VALID_EVENT_TYPES = new Set<FieldIoTEventRow['event_type']>([
   'stage_summary',
   'guide_referral',
   'ritual_sequence_conflict',
   'confirmation_reversal_notice',
-  'operational_sync_ack'
+  'operational_sync_ack',
+  'pilgrim_lost',
+  'pilgrim_exhausted',
+  'pilgrim_need_help',
+  'pilgrim_finished'
 ]);
 
 const FORBIDDEN_WIRE_KEYS = new Set([
@@ -95,6 +108,14 @@ export class FieldIoTService {
     const simTimestampMs = typeof body.simTimestampMs === 'number' && Number.isFinite(body.simTimestampMs)
       ? body.simTimestampMs
       : simNowMs;
+    const recordedAtMs =
+      typeof body.recordedAtMs === 'number' && Number.isFinite(body.recordedAtMs)
+        ? body.recordedAtMs
+        : simTimestampMs;
+    const gpsTimestampMs =
+      typeof body.gpsTimestampMs === 'number' && Number.isFinite(body.gpsTimestampMs)
+        ? body.gpsTimestampMs
+        : null;
     const compactPayload =
       body.compactPayload && typeof body.compactPayload === 'object' && !Array.isArray(body.compactPayload)
         ? (body.compactPayload as Record<string, unknown>)
@@ -257,7 +278,37 @@ export class FieldIoTService {
     }
 
     const journeyId = validatedActiveJourney?.id ?? null;
-    const pilgrimId = validatedActiveJourney?.pilgrim_id ?? validatedKeptPilgrimId;
+    let pilgrimId = validatedActiveJourney?.pilgrim_id ?? validatedKeptPilgrimId;
+    let fallbackHotelId: string | null = null;
+    let fallbackHotelViewActive = 0;
+    let fallbackGroupId: string | null = null;
+
+    if (!pilgrimId && watch.pool_status === 'assigned') {
+      const activeAssign = this.db
+        .prepare(`
+          SELECT wpa.pilgrim_id, wpa.hotel_id, p.group_id, p.is_anonymized,
+                 hs.hotel_view_active, hs.status AS stay_status
+          FROM watch_pilgrim_assignments wpa
+          JOIN pilgrims p ON p.id = wpa.pilgrim_id
+          LEFT JOIN hotel_stays hs ON hs.pilgrim_id = wpa.pilgrim_id AND hs.hotel_id = wpa.hotel_id AND hs.status = 'active'
+          WHERE wpa.watch_id = ? AND wpa.ended_at_sim_ms IS NULL
+          LIMIT 1
+        `)
+        .get(watchId) as {
+        pilgrim_id: string;
+        hotel_id: string | null;
+        group_id: string;
+        is_anonymized: number;
+        hotel_view_active: number | null;
+        stay_status: string | null;
+      } | undefined;
+      if (activeAssign && activeAssign.is_anonymized === 0) {
+        pilgrimId = activeAssign.pilgrim_id;
+        fallbackHotelId = activeAssign.stay_status === 'active' ? activeAssign.hotel_id : null;
+        fallbackHotelViewActive = activeAssign.stay_status === 'active' && activeAssign.hotel_view_active === 1 ? 1 : 0;
+        fallbackGroupId = activeAssign.group_id;
+      }
+    }
 
     const { inserted, row } = this.repo.insert({
       watchId,
@@ -267,7 +318,9 @@ export class FieldIoTService {
       stateEpoch,
       eventType,
       compactPayload,
-      simTimestampMs
+      simTimestampMs,
+      recordedAtMs,
+      gpsTimestampMs
     });
 
     let journeyAlertId: string | null = null;
@@ -298,11 +351,60 @@ export class FieldIoTService {
         });
       }
 
+      // D-055: pilgrim_finished ("انتهيت") is log-only: ZERO alert, ZERO escalation, ZERO ritual completion (D-045)
+      if (eventType === 'pilgrim_finished') {
+        this.audit.log({
+          actorUserId,
+          actorRole,
+          actorHotelId,
+          action: 'pilgrim_finished_logged',
+          targetType: 'field_iot_events',
+          targetId: String(row.id),
+          outcome: 'allowed',
+          simTimestampMs: simNowMs,
+          metadata: {
+            watchId,
+            journeyId,
+            stageCode: typeof compactPayload.stageCode === 'string' ? compactPayload.stageCode : null,
+            recordedAtMs
+          }
+        });
+      }
+
+      // D-055: Preset help events (pilgrim_lost / pilgrim_exhausted / pilgrim_need_help)
+      // open a guide_referral alert routed via D-031/D-035 with single 5-min escalation to OPS.
+      if (
+        (eventType === 'pilgrim_lost' || eventType === 'pilgrim_exhausted' || eventType === 'pilgrim_need_help') &&
+        pilgrimId
+      ) {
+        const pilgrim = this.db
+          .prepare('SELECT group_id FROM pilgrims WHERE id = ?')
+          .get(pilgrimId) as { group_id: string } | undefined;
+        const groupId = validatedActiveJourney?.group_id ?? fallbackGroupId ?? pilgrim?.group_id ?? 'G-1';
+        const copy = PRESET_HELP_COPY[eventType];
+        const alert = this.journeyAlertService.openAlert({
+          type: 'guide_referral',
+          presetHelpType: eventType,
+          watchId,
+          journeyId,
+          pilgrimId,
+          hotelId: validatedActiveJourney ? validatedActiveJourney.hotel_id : fallbackHotelId,
+          hotelViewActive: validatedActiveJourney ? validatedActiveJourney.hotel_view_active : fallbackHotelViewActive,
+          groupId,
+          compactSummaryEn: copy.en,
+          compactSummaryAr: copy.ar,
+          simNowMs,
+          recordedAtMs,
+          escalationTimeoutMinutes: 5
+        });
+        journeyAlertId = alert.id;
+      }
+
       if ((eventType === 'guide_referral' || eventType === 'ritual_sequence_conflict') && pilgrimId) {
         const pilgrim = this.db
           .prepare('SELECT group_id FROM pilgrims WHERE id = ?')
           .get(pilgrimId) as { group_id: string } | undefined;
-        const groupId = validatedActiveJourney?.group_id ?? pilgrim?.group_id ?? 'G-1';
+        const groupId = validatedActiveJourney?.group_id ?? fallbackGroupId ?? pilgrim?.group_id ?? 'G-1';
         const stageCode = typeof compactPayload.stageCode === 'string' ? compactPayload.stageCode : 'unspecified';
         const isGuide = eventType === 'guide_referral';
 
@@ -311,8 +413,8 @@ export class FieldIoTService {
           watchId,
           journeyId,
           pilgrimId,
-          hotelId: validatedActiveJourney ? validatedActiveJourney.hotel_id : null,
-          hotelViewActive: validatedActiveJourney ? validatedActiveJourney.hotel_view_active : 0,
+          hotelId: validatedActiveJourney ? validatedActiveJourney.hotel_id : fallbackHotelId,
+          hotelViewActive: validatedActiveJourney ? validatedActiveJourney.hotel_view_active : fallbackHotelViewActive,
           groupId,
           compactSummaryEn: isGuide
             ? `Guide referral requested (stage: ${stageCode})`
@@ -320,7 +422,8 @@ export class FieldIoTService {
           compactSummaryAr: isGuide
             ? `طلب تحويل إلى مرشد مخوّل (المرحلة: ${stageCode})`
             : `احتمال تعارض في ترتيب المناسك (المرحلة: ${stageCode})`,
-          simNowMs
+          simNowMs,
+          recordedAtMs
         });
         journeyAlertId = alert.id;
       }
@@ -330,7 +433,9 @@ export class FieldIoTService {
       accepted: true,
       deduplicated: !inserted,
       eventId: row.id,
+      ackId: `iot-${row.id}`,
       stateEpoch: Number(watch.state_epoch),
+      receivedAtMs: Date.now(),
       wirePrivacyClass: 'pseudonymous_on_wire_server_identifiable' as const,
       journeyAlertId
     };
