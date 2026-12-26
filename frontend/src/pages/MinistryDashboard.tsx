@@ -29,6 +29,7 @@ import { TelemetryPanel } from '../components/TelemetryPanel.tsx';
 import type { WatchItem } from '../components/LifecycleTable.tsx';
 import { JourneyAlertQueue, type JourneyAlertItem } from '../components/JourneyAlertQueue.tsx';
 import { ExternalGatesBanner } from '../components/ExternalGatesBanner.tsx';
+import { WatchStaffTrackReplay } from '../components/watch/WatchStaffTrackReplay.tsx';
 
 export function MinistryDashboard({ user }: { user: AuthUser }) {
   const { t, i18n } = useTranslation();
@@ -51,6 +52,7 @@ export function MinistryDashboard({ user }: { user: AuthUser }) {
   const [journeyAlerts, setJourneyAlerts] = useState<JourneyAlertItem[]>([]);
   const [ritualPackages, setRitualPackages] = useState<Array<Record<string, unknown>>>([]);
   const [journeyTemplates, setJourneyTemplates] = useState<Array<Record<string, unknown>>>([]);
+  const [routesQueue, setRoutesQueue] = useState<Array<Record<string, unknown>>>([]);
   const [benchmarkResult, setBenchmarkResult] = useState<Record<string, unknown> | null>(null);
   const [benchmarkLoading, setBenchmarkLoading] = useState(false);
 
@@ -70,12 +72,14 @@ export function MinistryDashboard({ user }: { user: AuthUser }) {
       }
       if (isOps || isAdm) {
         try {
-          const [pkgRes, tplRes] = await Promise.all([
+          const [pkgRes, tplRes, rRes] = await Promise.all([
             apiFetch<{ packages: Array<Record<string, unknown>> }>('/api/v1/ritual-packages'),
-            apiFetch<{ templates: Array<Record<string, unknown>> }>('/api/v1/journey-templates')
+            apiFetch<{ templates: Array<Record<string, unknown>> }>('/api/v1/journey-templates'),
+            apiFetch<{ routes: Array<Record<string, unknown>> }>('/api/v1/routes')
           ]);
           setRitualPackages(pkgRes.packages);
           setJourneyTemplates(tplRes.templates);
+          setRoutesQueue(rRes.routes);
         } catch {
           // ignore if unavailable
         }
@@ -106,6 +110,16 @@ export function MinistryDashboard({ user }: { user: AuthUser }) {
     onJourneyAlertUpdated: () => void load(),
     onTelemetry: () => void load()
   });
+
+  const approveRoute = async (routeId: string) => {
+    try {
+      await apiFetch(`/api/v1/routes/${routeId}/approve`, { method: 'POST' });
+      setActionMsg(t('hotelRoutes.routeApprovedMsg', { routeId }));
+      await load();
+    } catch (e) {
+      setActionMsg(e instanceof ApiError ? (isAr ? e.messageAr : e.messageEn) : t('hotelRoutes.error'));
+    }
+  };
 
   const readMedical = async () => {
     try {
@@ -183,6 +197,7 @@ export function MinistryDashboard({ user }: { user: AuthUser }) {
           <JourneyAlertQueue alerts={journeyAlerts} canEscalate={!isOps} onChanged={() => void load()} />
           <NotificationLogPanel items={notifications} />
           <TelemetryPanel watches={watches} caps={null} />
+          {isGs && <WatchStaffTrackReplay user={user} />}
         </div>
       )}
 
@@ -260,6 +275,51 @@ export function MinistryDashboard({ user }: { user: AuthUser }) {
               <button type="button" onClick={() => void readTracks()} className="rounded bg-slate-800 px-3 py-1 text-xs text-white">{t('ministry.readTracks')}</button>
             </div>
             {tracksResult && <p className="text-xs text-slate-700">{tracksResult}</p>}
+          </div>
+        </div>
+      )}
+
+      {(isOps || isAdm) && (
+        <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2" data-testid="ops-route-approval-queue">
+          <h3 className="text-sm font-bold text-slate-900">{t('hotelRoutes.approvalQueueTitle')}</h3>
+          <div className="space-y-1.5 text-xs">
+            {routesQueue.map((r) => {
+              const id = String(r.id);
+              const isApproved = Number(r.is_approved) === 1;
+              const tpLen = Array.isArray(r.turnPoints) ? r.turnPoints.length : 0;
+              return (
+                <div
+                  key={id}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded border border-slate-200 bg-slate-50 px-3 py-2"
+                >
+                  <div>
+                    <span className="font-mono font-bold">{id}</span> · {isAr ? String(r.name_ar) : String(r.name_en)}
+                    {r.hotel_id ? ` · ${String(r.hotel_id)}` : ' · GLOBAL'}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span
+                      className={`rounded px-2 py-0.5 text-[10px] font-bold ${
+                        isApproved ? 'bg-emerald-100 text-emerald-900' : 'bg-amber-100 text-amber-900'
+                      }`}
+                    >
+                      {isApproved
+                        ? `${t('hotelRoutes.approved')} · ${tpLen} turns`
+                        : t('hotelRoutes.pendingApproval')}
+                    </span>
+                    {!isApproved && (
+                      <button
+                        type="button"
+                        data-testid={`approve-route-${id}`}
+                        onClick={() => void approveRoute(id)}
+                        className="rounded bg-emerald-700 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-emerald-800"
+                      >
+                        {t('hotelRoutes.approveAction')}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
           </div>
         </div>
       )}

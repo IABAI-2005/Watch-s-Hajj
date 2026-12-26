@@ -10,6 +10,11 @@ import { NotificationLogPanel, type NotificationItem } from '../components/Notif
 import { OfflineMapView } from '../components/OfflineMapView.tsx';
 import { JourneyProvisioningPanel } from '../components/JourneyProvisioningPanel.tsx';
 import { JourneyAlertQueue, type JourneyAlertItem } from '../components/JourneyAlertQueue.tsx';
+import {
+  HotelRouteEditor,
+  type HotelPackageSummary,
+  type HotelRouteItem
+} from '../components/HotelRouteEditor.tsx';
 
 interface JourneySummaryItem {
   id: string;
@@ -45,6 +50,8 @@ export function HotelDashboard({ user }: { user: AuthUser }) {
   const [journeys, setJourneys] = useState<JourneySummaryItem[]>([]);
   const [journeyAlerts, setJourneyAlerts] = useState<JourneyAlertItem[]>([]);
   const [journeyMsg, setJourneyMsg] = useState<string | null>(null);
+  const [hotelRoutes, setHotelRoutes] = useState<HotelRouteItem[]>([]);
+  const [latestPackage, setLatestPackage] = useState<HotelPackageSummary | null>(null);
   const [journeyDrafts, setJourneyDrafts] = useState<
     Record<
       string,
@@ -75,12 +82,18 @@ export function HotelDashboard({ user }: { user: AuthUser }) {
     }
 
     if (canJourneys) {
-      const [jRes, jaRes] = await Promise.all([
+      const [jRes, jaRes, rRes, pRes] = await Promise.all([
         apiFetch<{ journeys: JourneySummaryItem[] }>('/api/v1/journeys'),
-        apiFetch<{ alerts: JourneyAlertItem[] }>('/api/v1/journey-alerts')
+        apiFetch<{ alerts: JourneyAlertItem[] }>('/api/v1/journey-alerts'),
+        apiFetch<{ routes: HotelRouteItem[] }>('/api/v1/routes'),
+        user.hotelId
+          ? apiFetch<{ package: HotelPackageSummary | null }>(`/api/v1/hotels/${user.hotelId}/packages/latest`)
+          : Promise.resolve({ package: null })
       ]);
       setJourneys(jRes.journeys);
       setJourneyAlerts(jaRes.alerts);
+      setHotelRoutes(rRes.routes);
+      setLatestPackage(pRes.package);
       setJourneyDrafts((prev) => {
         const next = { ...prev };
         for (const j of jRes.journeys) {
@@ -97,6 +110,14 @@ export function HotelDashboard({ user }: { user: AuthUser }) {
       });
     }
   }, [canMonitoring, canSos, canJourneys]);
+
+  const buildHotelPackage = async () => {
+    if (!user.hotelId) return;
+    const res = await apiFetch<{ package: HotelPackageSummary }>(`/api/v1/hotels/${user.hotelId}/packages`, {
+      method: 'POST'
+    });
+    setLatestPackage(res.package);
+  };
 
   const updateJourneyAllowlist = async (journeyId: string, patch: Record<string, unknown>) => {
     setJourneyMsg(null);
@@ -330,6 +351,15 @@ export function HotelDashboard({ user }: { user: AuthUser }) {
           </div>
 
           <JourneyAlertQueue alerts={journeyAlerts} onChanged={() => void load()} />
+
+          {/* T3.3 / D-053: HOS own-hotel walking route drafts & versioned SHA-256 package builder */}
+          <HotelRouteEditor
+            userHotelId={user.hotelId ?? null}
+            routes={hotelRoutes}
+            latestPackage={latestPackage}
+            onBuildPackage={buildHotelPackage}
+            onSaved={load}
+          />
         </div>
       )}
     </div>
