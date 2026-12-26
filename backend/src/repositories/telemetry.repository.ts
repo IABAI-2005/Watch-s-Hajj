@@ -21,8 +21,8 @@ export class TelemetryRepository {
         INSERT OR IGNORE INTO telemetry_events (
           watch_id, assignment_id, pilgrim_id, client_event_id, command_id, seq, state_epoch,
           lat, lon, battery_pct, connection_status, route_status, event_type,
-          sim_timestamp_ms, ingested_wall_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          sim_timestamp_ms, ingested_wall_at, recorded_at_ms, gps_timestamp_ms
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `)
       .run(
         p.watchId,
@@ -39,7 +39,9 @@ export class TelemetryRepository {
         p.routeStatus,
         p.eventType,
         p.simTimestampMs,
-        new Date().toISOString()
+        new Date().toISOString(),
+        typeof p.recordedAtMs === 'number' && Number.isFinite(p.recordedAtMs) ? p.recordedAtMs : p.simTimestampMs,
+        typeof p.gpsTimestampMs === 'number' && Number.isFinite(p.gpsTimestampMs) ? p.gpsTimestampMs : null
       );
     const changes = Number(res.changes);
     return {

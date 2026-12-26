@@ -2,25 +2,54 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   AlertTriangle,
-  BatteryCharging,
-  CheckCircle2,
-  Clock,
-  LocateFixed,
-  MapPin,
-  MapPinOff,
-  Radio,
   ShieldAlert,
   Watch
 } from 'lucide-react';
 import {
+  computeBackoffMs,
+  confirmRitualStep,
+  createInitialRitualState,
+  decideNextInstruction,
   DEFAULT_WATCH_THRESHOLDS,
   DRAFT_HAJJ_UMRAH_PACKAGE,
+  pointToRouteDistanceMeters,
+  type ActivityTimeWindow,
+  type ConfirmationChoice,
+  type DutyCycleMode,
+  type FieldIoTPacket,
+  type LatLon,
+  type LocalRitualState,
   type LoRaPayload,
-  type UplinkResponse
+  type PathwayType,
+  type PresetMessageEventType,
+  type TurnPoint,
+  type WaypointRoute
 } from '@spw/watch-core';
-import { apiFetch, ApiError } from '../api/client.ts';
+import { ApiError } from '../api/client.ts';
 import { STATIC_DEMO_MODE } from '../api/mode.ts';
 import { LocaleSwitcher } from '../components/LocaleSwitcher.tsx';
+import { WatchAudioPanel } from '../components/watch/WatchAudioPanel.tsx';
+import { WatchDayView } from '../components/watch/WatchDayView.tsx';
+import { WatchFace } from '../components/watch/WatchFace.tsx';
+import { WatchHelpSheet, type HelpMessageStatus } from '../components/watch/WatchHelpSheet.tsx';
+import { WatchOnDemandMap } from '../components/watch/WatchOnDemandMap.tsx';
+import {
+  captureDeviceTimestamps,
+  isPositionStale,
+  secondsSinceTimestamp
+} from '../lib/timestamp.ts';
+import { createBrowserAudioAdapter } from '../watch/adapters/audio.adapter.ts';
+import { createBrowserBatteryAdapter, type BatteryReading } from '../watch/adapters/battery.adapter.ts';
+import { createBrowserGpsAdapter, type GpsFix, type GpsPermissionState } from '../watch/adapters/gps.adapter.ts';
+import { createBrowserStorageAdapter } from '../watch/adapters/storage.adapter.ts';
+import { createBrowserTransportAdapter } from '../watch/adapters/transport.adapter.ts';
+import { createWatchOutboxSync, getEffectiveLocalSamplingMs } from '../watch/outbox-sync.ts';
+import { cacheWatchPackageUrls } from '../registerServiceWorker.ts';
+import {
+  syncWatchHotelPackage,
+  type HotelPackagePayload,
+  type VerifiedHotelPackage
+} from '../watch/package-sync.ts';
 
 interface StageInfo {
   stageId: string;
@@ -37,44 +66,44 @@ interface JourneyInfo {
   currentStageSummary: string | null;
 }
 
+interface PilgrimAssemblyPoint extends LatLon {
+  id?: string;
+  groupId?: string;
+  nameAr?: string;
+  nameEn?: string;
+  labelAr?: string;
+  labelEn?: string;
+  radiusM?: number;
+}
+
+interface PilgrimPlanSummary {
+  room: string | null;
+  camp: string | null;
+  tent: string | null;
+  assemblyPoint: PilgrimAssemblyPoint | null;
+  hotelPackage: { id: string; version: number; checksumSha256: string } | null;
+}
+
 interface PilgrimWatchState {
   watchId: string;
   poolStatus: string;
   stateEpoch: number;
+  dutyCycleMode?: DutyCycleMode;
   hasPilgrimData: boolean;
   stage: StageInfo | null;
   journey: JourneyInfo | null;
+  activeRoute?: WaypointRoute | null;
+  turnPoints?: TurnPoint[];
+  activityTimes?: ActivityTimeWindow[];
+  assemblyPoint?: PilgrimAssemblyPoint | null;
+  pilgrimPlan?: PilgrimPlanSummary | null;
+  missingDayScript?: boolean;
   simNowMs: number;
 }
 
-interface Fix {
-  lat: number;
-  lon: number;
-  accuracy: number;
-  atWallMs: number;
-}
-
-interface BatteryState {
-  supported: boolean | null;
-  pct: number | null;
-  charging: boolean | null;
-}
-
-interface BatteryLike {
-  level: number;
-  charging: boolean;
-  addEventListener(type: string, listener: () => void): void;
-}
-
-type NavigatorWithBattery = Navigator & { getBattery?: () => Promise<BatteryLike> };
-
 type SessionPhase = 'loading' | 'ready' | 'need-code' | 'static-demo' | 'invalid' | 'unreachable' | 'revoked';
-type GeoStatus = 'idle' | 'requesting' | 'watching' | 'denied' | 'unavailable' | 'timed_out' | 'unsupported' | 'insecure';
 type SosStatus = 'idle' | 'sending' | 'sent' | 'queued' | 'error';
-
-const REPORT_INTERVAL_MS = 10_000;
-const FRESH_FIX_MAX_AGE_MS = 30_000;
-const MAX_QUEUE = 100;
+type ActiveOverlay = 'watch' | 'day' | 'help' | 'audio';
 
 function makeEventId(): string {
   try {
@@ -82,95 +111,220 @@ function makeEventId(): string {
       return `phone-${crypto.randomUUID()}`;
     }
   } catch {
-    // fall through to timestamp-based id
+    // fall through
   }
   return `phone-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
 function Shell({ children }: { children: React.ReactNode }) {
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900" dir="auto">
+    <div className="min-h-screen bg-slate-100 text-slate-900" dir="auto">
       <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-xl items-center justify-between gap-3 px-4 py-3">
+        <div className="mx-auto flex max-w-md items-center justify-between gap-3 px-4 py-2.5">
           <div className="flex items-center gap-2">
-            <span className="flex h-9 w-9 items-center justify-center rounded-full bg-emerald-700 text-white">
-              <Watch size={18} aria-hidden="true" />
+            <span className="flex h-8 w-8 items-center justify-center rounded-full bg-emerald-700 text-white">
+              <Watch size={16} aria-hidden="true" />
             </span>
             <div className="leading-tight">
-              <div className="text-sm font-bold">Smart Pilgrim Watch</div>
-              <div className="text-[11px] text-slate-500">Pilgrim phone page · demo</div>
+              <div className="text-xs font-bold">Smart Pilgrim Watch</div>
+              <div className="text-[10px] text-slate-500">Offline-first watch reference</div>
             </div>
           </div>
           <LocaleSwitcher isAuthenticated={false} />
         </div>
       </header>
-      <main className="mx-auto max-w-xl space-y-4 px-4 py-5">{children}</main>
+      <main className="mx-auto max-w-md space-y-3 px-3 py-4">{children}</main>
     </div>
   );
 }
 
+declare global {
+  interface Window {
+    __SPW_WATCH_SIM__?: {
+      setFix(input: { lat: number; lon: number; accuracy: number; recordedAtMs?: number }): void;
+      setRoute(route: WaypointRoute | null): void;
+      setOffRouteDurationMs(ms: number): void;
+      setBattery(pct: number | null, charging?: boolean): void;
+      setMissingDayScript(missing: boolean): void;
+      setActivityTimes(times: ActivityTimeWindow[]): void;
+      setDutyCycleMode(mode: DutyCycleMode): void;
+      getDutyCycleMode(): DutyCycleMode;
+      getSamplingMs(): number;
+      triggerHiddenGap(seconds: number): void;
+    };
+  }
+}
+
 /**
- * Pilgrim phone page (Review Steps 0/2/3/4, D-052).
- * Shows ONLY the watch the access code belongs to, its current ritual stage, live position /
- * battery status, and the 3-second SOS hold. No operator controls, no watch-ID field, no duty cycle.
- * Real browser geolocation and Battery APIs are used when available; unknown values stay unknown.
+ * Pilgrim watch reference page (`/p/<code>`, D-052, D-054, D-055, D-056).
+ * Phase 1 + Phase 2 integrated implementation using five hardware-neutral adapters
+ * and the pure `@spw/watch-core` Decision Engine.
  */
 export function PilgrimPage({ code }: { code: string }) {
   const { t, i18n } = useTranslation();
   const isAr = i18n.language === 'ar';
 
+  // Five hardware-neutral adapters (T2.2)
+  const gpsAdapter = useMemo(() => createBrowserGpsAdapter(), []);
+  const audioAdapter = useMemo(() => createBrowserAudioAdapter(), []);
+  const storageAdapter = useMemo(() => createBrowserStorageAdapter(), []);
+  const transportAdapter = useMemo(() => createBrowserTransportAdapter(), []);
+  const batteryAdapter = useMemo(() => createBrowserBatteryAdapter(), []);
+  const outboxSync = useMemo(
+    () => createWatchOutboxSync(storageAdapter, transportAdapter),
+    [storageAdapter, transportAdapter]
+  );
+
   const [phase, setPhase] = useState<SessionPhase>('loading');
   const [watch, setWatch] = useState<PilgrimWatchState | null>(null);
+  const [ritualState, setRitualState] = useState<LocalRitualState | null>(null);
+  const [simRouteOverride, setSimRouteOverride] = useState<WaypointRoute | null | undefined>(undefined);
+  const [simMissingScriptOverride, setSimMissingScriptOverride] = useState<boolean | undefined>(undefined);
+  const [simActivityTimesOverride, setSimActivityTimesOverride] = useState<ActivityTimeWindow[] | undefined>(undefined);
+  const [offRouteDurationMs, setOffRouteDurationMs] = useState(0);
+
   const [online, setOnline] = useState<boolean>(() => (typeof navigator === 'undefined' ? true : navigator.onLine));
-  const [geoStatus, setGeoStatus] = useState<GeoStatus>('idle');
-  const [position, setPosition] = useState<Fix | null>(null);
-  const [lastKnown, setLastKnown] = useState<Fix | null>(null);
-  const [battery, setBattery] = useState<BatteryState>({ supported: null, pct: null, charging: null });
-  const [queueLength, setQueueLength] = useState(0);
-  const [lastReport, setLastReport] = useState<{ eventType: string; withPosition: boolean; wallMs: number } | null>(null);
+  const [, setGeoStatus] = useState<GpsPermissionState>('idle');
+  const [position, setPosition] = useState<GpsFix | null>(null);
+  const [lastKnown, setLastKnown] = useState<GpsFix | null>(null);
+  const [nowTickMs, setNowTickMs] = useState<number>(() => Date.now());
+  const [battery, setBattery] = useState<BatteryReading>({ supported: false, pct: null, charging: null });
+  const [lowBatteryWarningShown, setLowBatteryWarningShown] = useState(false);
+  const [lowBatteryBannerVisible, setLowBatteryBannerVisible] = useState(false);
+  const [sessionExpired, setSessionExpired] = useState(false);
+  const [dutyCycleMode, setDutyCycleMode] = useState<DutyCycleMode>('normal');
+  const [verifiedHotelPkg, setVerifiedHotelPkg] = useState<VerifiedHotelPackage | null>(null);
+  const [packageChecksumError, setPackageChecksumError] = useState(false);
+
+  const [pendingCount, setPendingCount] = useState(0);
+  const [lastReport, setLastReport] = useState<{ eventType: string; withPosition: boolean; wallMs: number; acked: boolean } | null>(null);
   const [reportNote, setReportNote] = useState<string | null>(null);
   const [sosStatus, setSosStatus] = useState<SosStatus>('idle');
   const [sosMessage, setSosMessage] = useState<string | null>(null);
+  const [sosAlarmActive, setSosAlarmActive] = useState(false);
   const [holdProgress, setHoldProgress] = useState(0);
+  const [lastHelpMessage, setLastHelpMessage] = useState<HelpMessageStatus | null>(null);
+
+  const [overlay, setOverlay] = useState<ActiveOverlay>('watch');
+  const [mapOpen, setMapOpen] = useState(false);
+  const [tapOrientationOpen, setTapOrientationOpen] = useState(false);
+  const [audioUnlocked, setAudioUnlocked] = useState(false);
+  const [lastCueText, setLastCueText] = useState<string | null>(null);
+  const [wakeLockActive, setWakeLockActive] = useState(false);
+  const [hiddenGapSeconds, setHiddenGapSeconds] = useState<number | null>(null);
 
   const watchRef = useRef<PilgrimWatchState | null>(null);
-  const positionRef = useRef<Fix | null>(null);
-  const batteryRef = useRef<BatteryState>({ supported: null, pct: null, charging: null });
-  const queueRef = useRef<LoRaPayload[]>([]);
-  const sendingRef = useRef(false);
-  const sosSendingRef = useRef(false);
+  const positionRef = useRef<GpsFix | null>(null);
+  const batteryRef = useRef<BatteryReading>({ supported: false, pct: null, charging: null });
   const seqRef = useRef(0);
-  const geoWatchIdRef = useRef<number | null>(null);
+  const lastRoutineUplinkRef = useRef<number | null>(null);
+  const sosActiveRef = useRef(false);
+  const dutyCycleModeRef = useRef<DutyCycleMode>('normal');
+  dutyCycleModeRef.current = dutyCycleMode;
+  const sessionExpiredRef = useRef(false);
+  sessionExpiredRef.current = sessionExpired;
+  const retryTimerRef = useRef<number | null>(null);
+  const failureCountRef = useRef(0);
   const sosHoldingRef = useRef(false);
   const sosStartRef = useRef<number | null>(null);
   const sosRafRef = useRef<number | null>(null);
+  const sosTimerRef = useRef<number | null>(null);
+  const hiddenAtRef = useRef<number | null>(null);
+  const prevStageIdRef = useRef<string | null>(null);
+  const prevOffRouteRef = useRef(false);
   const phaseRef = useRef<SessionPhase>('loading');
   phaseRef.current = phase;
 
-  const applyWatchState = useCallback((next: PilgrimWatchState) => {
-    watchRef.current = next;
-    setWatch(next);
-  }, []);
+  const activeRoute = useMemo(() => {
+    if (simRouteOverride !== undefined) return simRouteOverride;
+    if (watch?.activeRoute) return watch.activeRoute;
+    const pkgRoute = verifiedHotelPkg?.manifest.routes?.[0];
+    if (pkgRoute && Array.isArray(pkgRoute.waypoints) && pkgRoute.waypoints.length >= 2) {
+      return {
+        id: pkgRoute.id,
+        version: Number(pkgRoute.version) || 1,
+        publishedAtSimMs: verifiedHotelPkg.verifiedAtMs,
+        waypoints: pkgRoute.waypoints
+      };
+    }
+    return null;
+  }, [simRouteOverride, watch?.activeRoute, verifiedHotelPkg]);
+  const activeActivityTimes = simActivityTimesOverride ?? watch?.activityTimes ?? [];
+  const missingDayScript = simMissingScriptOverride ?? Boolean(watch?.missingDayScript && !ritualState);
+  const effectiveSamplingMs = getEffectiveLocalSamplingMs(battery.pct, sosAlarmActive);
+
+  const applyWatchState = useCallback(
+    (next: PilgrimWatchState) => {
+      watchRef.current = next;
+      setWatch(next);
+      if (next.dutyCycleMode && !sosActiveRef.current) {
+        setDutyCycleMode(next.dutyCycleMode);
+      }
+      void storageAdapter.savePackage('pilgrim_plan', next).catch(() => undefined);
+    },
+    [storageAdapter]
+  );
+
+  const initOrLoadRitualState = useCallback(
+    async (w: PilgrimWatchState) => {
+      const expectedJourneyId = w.journey?.id ?? `local-${w.watchId}`;
+      const saved = (await storageAdapter.loadProgress().catch(() => null)) as LocalRitualState | null;
+      if (saved && saved.journeyId === expectedJourneyId && saved.pathwayType) {
+        setRitualState(saved);
+        return;
+      }
+      const rawPathway = w.stage?.pathwayType ?? w.journey?.pathwayType;
+      if (rawPathway && rawPathway in DRAFT_HAJJ_UMRAH_PACKAGE.pathways) {
+        const pathway = rawPathway as PathwayType;
+        const created = createInitialRitualState(
+          expectedJourneyId,
+          pathway,
+          DRAFT_HAJJ_UMRAH_PACKAGE
+        );
+        setRitualState(created);
+        void storageAdapter.saveProgress(created).catch(() => {
+          setReportNote(t('pilgrim.offlineQueued'));
+        });
+      }
+    },
+    [storageAdapter, t]
+  );
+
+  const syncPendingCounter = useCallback(async () => {
+    try {
+      const items = await storageAdapter.listOutbox();
+      const pending = items.filter((i) => i.status === 'pending');
+      setPendingCount(pending.length);
+      if (pending.some((i) => i.eventType === 'sos')) {
+        sosActiveRef.current = true;
+        setSosAlarmActive(true);
+        setSosStatus((prev) => (prev === 'sent' ? prev : 'queued'));
+        setSosMessage(t('pilgrim.sosSavedSeekStaff'));
+      }
+    } catch {
+      // ignore read errors when storage unavailable
+    }
+  }, [storageAdapter, t]);
 
   const refreshWatch = useCallback(async (): Promise<boolean> => {
-    if (STATIC_DEMO_MODE) return false;
+    if (STATIC_DEMO_MODE || sessionExpiredRef.current) return false;
     try {
-      const next = await apiFetch<PilgrimWatchState>('/api/v1/pilgrim/me');
+      const next = await transportAdapter.fetchPilgrimMe<PilgrimWatchState>();
+      setSessionExpired(false);
       applyWatchState(next);
       return true;
     } catch (err) {
       if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
-        if (geoWatchIdRef.current !== null) {
-          navigator.geolocation.clearWatch(geoWatchIdRef.current);
-          geoWatchIdRef.current = null;
-        }
-        setPhase('revoked');
+        // R18 / D-054: Keep watch UI, local GPS, and IndexedDB outbox working offline;
+        // show a non-blocking re-auth banner and NEVER discard unsent events.
+        await syncPendingCounter();
+        setSessionExpired(true);
       }
       return false;
     }
-  }, [applyWatchState]);
+  }, [applyWatchState, syncPendingCounter, transportAdapter]);
 
-  // 1. Exchange the per-watch code (or reuse the watch session via the code exchange).
+  // 1. Exchange access code, falling back cleanly to cached IndexedDB state when offline or expired.
   useEffect(() => {
     if (STATIC_DEMO_MODE) {
       setPhase('static-demo');
@@ -184,233 +338,295 @@ export function PilgrimPage({ code }: { code: string }) {
     setPhase('loading');
     void (async () => {
       try {
-        const next = await apiFetch<PilgrimWatchState>('/api/v1/pilgrim/session', {
-          method: 'POST',
-          body: JSON.stringify({ code })
-        });
+        const next = await transportAdapter.createPilgrimSession<PilgrimWatchState>(code);
         if (!active) return;
+        setSessionExpired(false);
         applyWatchState(next);
+        await initOrLoadRitualState(next);
+        await storageAdapter.setMeta('lastCode', code).catch(() => undefined);
+        const savedSeq = await storageAdapter.getMeta<number>('seq').catch(() => null);
+        if (typeof savedSeq === 'number' && savedSeq > seqRef.current) seqRef.current = savedSeq;
+        await syncPendingCounter();
         setPhase('ready');
+
+        // R12 + R34: Fetch, verify SHA-256, persist, and pre-cache the hotel package & map assets.
+        void syncWatchHotelPackage({
+          fetchPackage: () => transportAdapter.fetchPilgrimPackage<{ package: HotelPackagePayload | null }>(),
+          storage: storageAdapter,
+          cacheAssets: cacheWatchPackageUrls
+        })
+          .then((pkgRes) => {
+            if (!active) return;
+            if (pkgRes.status === 'verified') {
+              setVerifiedHotelPkg(pkgRes.verifiedPackage);
+              setPackageChecksumError(false);
+            } else if (pkgRes.status === 'checksum_mismatch' || pkgRes.status === 'invalid_manifest') {
+              setPackageChecksumError(true);
+            }
+          })
+          .catch(() => undefined);
       } catch (err) {
         if (!active) return;
-        if (err instanceof ApiError && [400, 401, 403, 404].includes(err.status)) {
-          setPhase('invalid');
-        } else {
-          setPhase('unreachable');
+        const isAuthFail = err instanceof ApiError && [400, 401, 403, 404].includes(err.status);
+        const cached = (await storageAdapter.loadPackage('pilgrim_plan').catch(() => null)) as PilgrimWatchState | null;
+        const cachedPkg = (await storageAdapter.loadPackage('hotel_package').catch(() => null)) as VerifiedHotelPackage | null;
+        if (cached && cached.watchId) {
+          const savedSeq = await storageAdapter.getMeta<number>('seq').catch(() => null);
+          if (typeof savedSeq === 'number' && savedSeq > seqRef.current) seqRef.current = savedSeq;
+          watchRef.current = cached;
+          setWatch(cached);
+          if (cached.dutyCycleMode) setDutyCycleMode(cached.dutyCycleMode);
+          if (cachedPkg) setVerifiedHotelPkg(cachedPkg);
+          setOnline(!isAuthFail ? false : navigator.onLine);
+          if (isAuthFail) setSessionExpired(true);
+          await initOrLoadRitualState(cached);
+          await syncPendingCounter();
+          setPhase('ready');
+          return;
         }
+        if (isAuthFail) {
+          await syncPendingCounter();
+          setPhase('invalid');
+          return;
+        }
+        setPhase('unreachable');
       }
     })();
     return () => {
       active = false;
     };
-  }, [code, applyWatchState]);
+  }, [code, applyWatchState, initOrLoadRitualState, storageAdapter, syncPendingCounter, transportAdapter]);
 
-  // 2. Real browser geolocation (permission prompt, watchPosition, honest failure states).
-  const startTracking = useCallback(() => {
-    if (STATIC_DEMO_MODE) return;
-    if (typeof navigator === 'undefined' || !('geolocation' in navigator) || !navigator.geolocation) {
-      setGeoStatus('unsupported');
-      return;
-    }
-    if (typeof window !== 'undefined' && !window.isSecureContext) {
-      setGeoStatus('insecure');
-      return;
-    }
-    if (geoWatchIdRef.current !== null) {
-      navigator.geolocation.clearWatch(geoWatchIdRef.current);
-      geoWatchIdRef.current = null;
-    }
-    setGeoStatus('requesting');
-    geoWatchIdRef.current = navigator.geolocation.watchPosition(
-      (pos) => {
-        const fix: Fix = {
-          lat: pos.coords.latitude,
-          lon: pos.coords.longitude,
-          accuracy: pos.coords.accuracy,
-          atWallMs: Date.now()
-        };
+  // 2. GPS adapter subscription.
+  useEffect(() => {
+    if (phase !== 'ready' || STATIC_DEMO_MODE) return;
+    gpsAdapter.start(
+      (fix) => {
         positionRef.current = fix;
         setPosition(fix);
         setLastKnown(fix);
-        setGeoStatus('watching');
       },
-      (err) => {
-        positionRef.current = null;
-        setPosition(null);
-        if (err.code === err.PERMISSION_DENIED) {
-          if (geoWatchIdRef.current !== null) {
-            navigator.geolocation.clearWatch(geoWatchIdRef.current);
-            geoWatchIdRef.current = null;
-          }
-          setGeoStatus('denied');
-        } else if (err.code === err.POSITION_UNAVAILABLE) {
-          setGeoStatus('unavailable');
-        } else {
-          setGeoStatus('timed_out');
+      (status) => {
+        setGeoStatus(status);
+        if (status === 'denied') {
+          positionRef.current = null;
+          setPosition(null);
         }
-      },
-      { enableHighAccuracy: true, maximumAge: 5_000, timeout: 15_000 }
-    );
-  }, []);
-
-  useEffect(() => {
-    if (phase !== 'ready') return;
-    startTracking();
-    return () => {
-      if (geoWatchIdRef.current !== null && typeof navigator !== 'undefined' && navigator.geolocation) {
-        navigator.geolocation.clearWatch(geoWatchIdRef.current);
-        geoWatchIdRef.current = null;
       }
-    };
-  }, [phase, startTracking]);
+    );
+    return () => gpsAdapter.stop();
+  }, [phase, gpsAdapter]);
 
-  // 3. Real browser battery reading when exposed (Chrome/Android); otherwise stays unknown.
+  // 3. Battery adapter subscription (never fabricated).
   useEffect(() => {
     if (phase !== 'ready' || STATIC_DEMO_MODE) return;
-    let active = true;
-    const nav = navigator as NavigatorWithBattery;
-    if (typeof nav.getBattery !== 'function') {
-      const unknown: BatteryState = { supported: false, pct: null, charging: null };
-      batteryRef.current = unknown;
-      setBattery(unknown);
-      return;
-    }
-    void nav
-      .getBattery()
-      .then((b) => {
-        if (!active) return;
-        const update = () => {
-          if (!active) return;
-          const next: BatteryState = {
-            supported: true,
-            pct: Math.max(0, Math.min(100, Math.round(b.level * 100))),
-            charging: Boolean(b.charging)
-          };
-          batteryRef.current = next;
-          setBattery(next);
+    return batteryAdapter.subscribe((reading) => {
+      batteryRef.current = reading;
+      setBattery(reading);
+    });
+  }, [phase, batteryAdapter]);
+
+  // 4. Wake Lock where supported + hidden-page gap disclosure (T2.7).
+  useEffect(() => {
+    if (phase !== 'ready' || STATIC_DEMO_MODE) return;
+    let wakeLockSentinel: { release?: () => Promise<void> } | null = null;
+    const requestLock = async () => {
+      try {
+        const nav = navigator as Navigator & {
+          wakeLock?: { request(type: 'screen'): Promise<{ release?: () => Promise<void> }> };
         };
-        update();
-        b.addEventListener('levelchange', update);
-        b.addEventListener('chargingchange', update);
-      })
-      .catch(() => {
-        if (!active) return;
-        const unknown: BatteryState = { supported: false, pct: null, charging: null };
-        batteryRef.current = unknown;
-        setBattery(unknown);
-      });
+        if (nav.wakeLock && document.visibilityState === 'visible') {
+          wakeLockSentinel = await nav.wakeLock.request('screen');
+          setWakeLockActive(true);
+        } else {
+          setWakeLockActive(false);
+        }
+      } catch {
+        setWakeLockActive(false);
+      }
+    };
+    void requestLock();
+
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') {
+        hiddenAtRef.current = Date.now();
+        setWakeLockActive(false);
+      } else {
+        if (hiddenAtRef.current !== null) {
+          const gapSec = Math.max(1, Math.round((Date.now() - hiddenAtRef.current) / 1000));
+          setHiddenGapSeconds(gapSec);
+          hiddenAtRef.current = null;
+        }
+        void requestLock();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
     return () => {
-      active = false;
+      document.removeEventListener('visibilitychange', onVisibility);
+      void wakeLockSentinel?.release?.().catch(() => undefined);
     };
   }, [phase]);
 
-  // 4. Keep the watch state / simulation clock fresh and detect revocation.
+  // 5. Simulation test hook for Makkah tracks (explicitly marked simulated).
+  useEffect(() => {
+    window.__SPW_WATCH_SIM__ = {
+      setFix(input) {
+        gpsAdapter.injectSimulatedFix(input);
+      },
+      setRoute(route) {
+        setSimRouteOverride(route);
+      },
+      setOffRouteDurationMs(ms) {
+        setOffRouteDurationMs(ms);
+      },
+      setBattery(pct, charging = false) {
+        batteryAdapter.setSimulatedBattery(pct, charging);
+      },
+      setMissingDayScript(missing) {
+        setSimMissingScriptOverride(missing);
+      },
+      setActivityTimes(times) {
+        setSimActivityTimesOverride(times);
+      },
+      setDutyCycleMode(mode) {
+        if (!sosActiveRef.current) setDutyCycleMode(mode);
+      },
+      getDutyCycleMode() {
+        return sosActiveRef.current ? 'sos' : dutyCycleModeRef.current;
+      },
+      getSamplingMs() {
+        return getEffectiveLocalSamplingMs(batteryRef.current.pct, sosActiveRef.current);
+      },
+      triggerHiddenGap(seconds) {
+        setHiddenGapSeconds(seconds);
+      }
+    };
+    return () => {
+      delete window.__SPW_WATCH_SIM__;
+    };
+  }, [gpsAdapter, batteryAdapter]);
+
+  // 6. Seconds-ago clock + session refresh every 30 s.
   useEffect(() => {
     if (phase !== 'ready') return;
-    const id = window.setInterval(() => {
-      void refreshWatch();
+    const clockId = window.setInterval(() => setNowTickMs(Date.now()), 1_000);
+    const refreshId = window.setInterval(() => {
+      if (typeof navigator === 'undefined' || navigator.onLine) {
+        void refreshWatch();
+      }
     }, 30_000);
-    return () => window.clearInterval(id);
+    return () => {
+      window.clearInterval(clockId);
+      window.clearInterval(refreshId);
+    };
   }, [phase, refreshWatch]);
 
-  const reportOutcome = useCallback((payload: LoRaPayload, res: UplinkResponse) => {
-    const current = watchRef.current;
-    if (current && res.stateEpoch !== current.stateEpoch) {
-      const updated = { ...current, stateEpoch: res.stateEpoch };
-      watchRef.current = updated;
-      setWatch(updated);
-    }
-    setLastReport({
-      eventType: payload.eventType,
-      withPosition: payload.lat !== null && payload.lon !== null,
-      wallMs: Date.now()
-    });
-    setReportNote(null);
-  }, []);
-
-  const flushQueue = useCallback(async () => {
-    if (sendingRef.current) return;
-    sendingRef.current = true;
-    try {
-      while (queueRef.current.length > 0 && phaseRef.current === 'ready') {
-        if (typeof navigator !== 'undefined' && !navigator.onLine) break;
-        const payload = queueRef.current[0];
-        try {
-          const res = await apiFetch<UplinkResponse>('/api/v1/telemetry/uplink', {
-            method: 'POST',
-            body: JSON.stringify(payload)
-          });
-          queueRef.current.shift();
-          setQueueLength(queueRef.current.length);
-          reportOutcome(payload, res);
-        } catch (err) {
-          if (err instanceof ApiError) {
-            queueRef.current.shift();
-            setQueueLength(queueRef.current.length);
-            if (err.status === 401 || err.status === 403) {
-              queueRef.current = [];
-              setQueueLength(0);
-              setPhase('revoked');
-              break;
-            }
-            if (err.status === 409) {
-              // Stale epoch: refresh the epoch; the next fresh fix will report with it.
-              await refreshWatch();
-              setReportNote(t('pilgrim.staleResync'));
-              break;
-            }
-            setReportNote(t('pilgrim.reportRejected'));
-            continue;
-          }
-          // Network failure: keep the payload queued and retry when back online.
-          setReportNote(t('pilgrim.offlineQueued'));
-          break;
-        }
+  const scheduleRetry = useCallback((delayMs: number) => {
+    if (retryTimerRef.current !== null) window.clearTimeout(retryTimerRef.current);
+    retryTimerRef.current = window.setTimeout(() => {
+      retryTimerRef.current = null;
+      if (phaseRef.current === 'ready' && (typeof navigator === 'undefined' || navigator.onLine)) {
+        void flushOutboxRef.current(false);
       }
-    } finally {
-      sendingRef.current = false;
-    }
-  }, [refreshWatch, reportOutcome, t]);
-
-  const makePayload = useCallback((eventType: 'location' | 'sos'): LoRaPayload | null => {
-    const current = watchRef.current;
-    if (!current) return null;
-    const fix = positionRef.current;
-    const freshFix = fix && Date.now() - fix.atWallMs <= FRESH_FIX_MAX_AGE_MS ? fix : null;
-    if (eventType === 'location' && !freshFix) return null;
-    const bat = batteryRef.current;
-    seqRef.current += 1;
-    return {
-      watchId: current.watchId,
-      clientEventId: makeEventId(),
-      seq: seqRef.current,
-      stateEpoch: current.stateEpoch,
-      // The server replaces this with its simulation clock for watch sessions.
-      simTimestampMs: Date.now(),
-      lat: freshFix ? freshFix.lat : null,
-      lon: freshFix ? freshFix.lon : null,
-      batteryPct: bat.pct,
-      connectionStatus: typeof navigator !== 'undefined' && navigator.onLine ? 'connected' : 'offline',
-      routeStatus: 'no_route',
-      eventType
-    };
+    }, delayMs);
   }, []);
 
-  const enqueue = useCallback(
-    (payload: LoRaPayload) => {
-      if (queueRef.current.length >= MAX_QUEUE) queueRef.current.shift();
-      queueRef.current.push(payload);
-      setQueueLength(queueRef.current.length);
-      if (typeof navigator === 'undefined' || navigator.onLine) void flushQueue();
+  const flushOutboxRef = useRef<(force?: boolean) => Promise<void>>(async () => undefined);
+
+  const flushOutbox = useCallback(
+    async (forceIgnoreBackoff = false) => {
+      if (phaseRef.current !== 'ready') return;
+      const isOnline = typeof navigator === 'undefined' ? true : navigator.onLine;
+      const report = await outboxSync.engine.flush({ isOnline, forceIgnoreBackoff });
+      await syncPendingCounter();
+
+      if (report.acked > 0) {
+        failureCountRef.current = 0;
+        const items = await storageAdapter.listOutbox().catch(() => []);
+        const latestAcked = items
+          .filter((i) => i.status === 'acked')
+          .sort((a, b) => (b.receivedAtMs ?? 0) - (a.receivedAtMs ?? 0))[0];
+        if (latestAcked) {
+          setLastReport({
+            eventType: latestAcked.eventType,
+            withPosition: latestAcked.payload.lat !== null && latestAcked.payload.lon !== null,
+            wallMs: latestAcked.receivedAtMs ?? Date.now(),
+            acked: true
+          });
+          if (latestAcked.eventType === 'sos') {
+            setSosStatus('sent');
+            setSosMessage(
+              latestAcked.payload.lat === null ? t('pilgrim.sosSentNoLocation') : t('pilgrim.sosSent')
+            );
+          }
+          setLastHelpMessage((prev) =>
+            prev && prev.clientEventId === latestAcked.clientEventId ? { ...prev, delivered: true } : prev
+          );
+        }
+        setReportNote(null);
+      }
+
+      if (report.authRequired) {
+        // R18 / D-054: NEVER clear IndexedDB outbox or lock out offline watch on 401/403!
+        setSessionExpired(true);
+        setReportNote(t('pilgrim.sessionRevokedOfflineContinues'));
+        return;
+      }
+
+      if (report.staleEpoch) {
+        await refreshWatch();
+        setReportNote(t('pilgrim.staleResync'));
+        return;
+      }
+
+      if (report.remainingPending > 0 && isOnline) {
+        failureCountRef.current += 1;
+        const nextDelay = report.backoffMs ?? computeBackoffMs(failureCountRef.current);
+        setReportNote(t('pilgrim.offlineQueued'));
+        scheduleRetry(nextDelay);
+      }
     },
-    [flushQueue]
+    [outboxSync, refreshWatch, scheduleRetry, storageAdapter, syncPendingCounter, t]
   );
 
-  // 5. Online/offline detection; flush queued reports when connectivity returns.
+  flushOutboxRef.current = flushOutbox;
+
+  const makePayload = useCallback(
+    (eventType: 'location' | 'sos', queuedOffline: boolean): LoRaPayload | null => {
+      const current = watchRef.current;
+      if (!current) return null;
+      const fix = positionRef.current;
+      const freshFix = fix && !isPositionStale(fix.recordedAtMs) ? fix : null;
+      if (eventType === 'location' && !freshFix) return null;
+      const ts = captureDeviceTimestamps(freshFix?.gpsTimestampMs ?? null);
+      seqRef.current += 1;
+      void storageAdapter.setMeta('seq', seqRef.current).catch(() => undefined);
+
+      return {
+        watchId: current.watchId,
+        clientEventId: makeEventId(),
+        seq: seqRef.current,
+        stateEpoch: current.stateEpoch,
+        simTimestampMs: ts.recordedAtMs,
+        recordedAtMs: ts.recordedAtMs,
+        gpsTimestampMs: ts.gpsTimestampMs,
+        queuedOffline,
+        lat: freshFix ? freshFix.lat : null,
+        lon: freshFix ? freshFix.lon : null,
+        batteryPct: batteryRef.current.pct,
+        connectionStatus: typeof navigator !== 'undefined' && navigator.onLine ? 'connected' : 'offline',
+        routeStatus: 'no_route',
+        eventType
+      };
+    },
+    [storageAdapter]
+  );
+
+  // 7. Online/offline detection.
   useEffect(() => {
     const goOnline = () => {
       setOnline(true);
-      void flushQueue();
+      void flushOutbox(true);
     };
     const goOffline = () => setOnline(false);
     window.addEventListener('online', goOnline);
@@ -419,66 +635,157 @@ export function PilgrimPage({ code }: { code: string }) {
       window.removeEventListener('online', goOnline);
       window.removeEventListener('offline', goOffline);
     };
-  }, [flushQueue]);
+  }, [flushOutbox]);
 
-  // 6. Periodic real position reports every 10 s while a fresh fix exists.
+  // 8. Local position recording (10 s normal, 60 s when battery <= 20% and no SOS) + duty-cycle uplink.
   useEffect(() => {
     if (phase !== 'ready') return;
     const id = window.setInterval(() => {
-      const payload = makePayload('location');
-      if (payload) enqueue(payload);
-    }, REPORT_INTERVAL_MS);
-    return () => window.clearInterval(id);
-  }, [phase, makePayload, enqueue]);
+      const fix = positionRef.current;
+      if (!fix || isPositionStale(fix.recordedAtMs)) return;
 
-  // 7. Existing 3-second SOS hold threshold, wired to the watch-scoped session.
-  const triggerSos = useCallback(async () => {
-    if (sosSendingRef.current || phaseRef.current !== 'ready') return;
-    const payload = makePayload('sos');
-    if (!payload) return;
-    sosSendingRef.current = true;
-    setSosStatus('sending');
-    setSosMessage(null);
-    try {
-      if (typeof navigator !== 'undefined' && !navigator.onLine) {
-        enqueue(payload);
-        setSosStatus('queued');
-        setSosMessage(t('pilgrim.sosQueuedOffline'));
-        return;
-      }
-      try {
-        const res = await apiFetch<UplinkResponse>('/api/v1/telemetry/uplink', {
-          method: 'POST',
-          body: JSON.stringify(payload)
-        });
-        reportOutcome(payload, res);
-        setSosStatus('sent');
-        setSosMessage(payload.lat === null ? t('pilgrim.sosSentNoLocation') : t('pilgrim.sosSent'));
-      } catch (err) {
-        if (err instanceof ApiError) {
-          if (err.status === 401 || err.status === 403) {
-            setPhase('revoked');
-            setSosStatus('error');
-            setSosMessage(t('pilgrim.sessionRevoked'));
-          } else if (err.status === 409) {
-            setSosStatus('error');
-            setSosMessage(t('pilgrim.staleResync'));
-            await refreshWatch();
-          } else {
-            setSosStatus('error');
-            setSosMessage(t('pilgrim.reportRejected'));
-          }
+      if (activeRoute && activeRoute.waypoints.length > 0) {
+        const dist = pointToRouteDistanceMeters(fix, activeRoute);
+        const effDeviation = dist - fix.accuracy;
+        if (effDeviation > DEFAULT_WATCH_THRESHOLDS.offRouteDistanceMeters) {
+          setOffRouteDurationMs((prev) => prev + effectiveSamplingMs);
         } else {
-          // Network dropped mid-request: queue once; dedupe uses clientEventId.
-          enqueue(payload);
-          setSosStatus('queued');
-          setSosMessage(t('pilgrim.sosQueuedOffline'));
+          setOffRouteDurationMs(0);
         }
       }
-    } finally {
-      sosSendingRef.current = false;
+
+      void outboxSync.engine
+        .recordTrackPoint({
+          seq: seqRef.current + 1,
+          lat: fix.lat,
+          lon: fix.lon,
+          accuracy: fix.accuracy,
+          recordedAtMs: fix.recordedAtMs,
+          gpsTimestampMs: fix.gpsTimestampMs,
+          batteryPct: batteryRef.current.pct,
+          simulated: fix.simulated
+        })
+        .catch(() => undefined);
+
+      const mode: DutyCycleMode = sosActiveRef.current ? 'sos' : dutyCycleModeRef.current;
+      if (outboxSync.engine.shouldUplinkRoutineLocation(mode, lastRoutineUplinkRef.current)) {
+        const isOffline = typeof navigator !== 'undefined' && !navigator.onLine;
+        const payload = makePayload('location', isOffline);
+        if (payload) {
+          lastRoutineUplinkRef.current = Date.now();
+          void outboxSync.enqueueTelemetry(payload, isOffline).then(async () => {
+            await syncPendingCounter();
+            if (!isOffline) await flushOutbox(true);
+          });
+        }
+      }
+    }, effectiveSamplingMs);
+    return () => window.clearInterval(id);
+  }, [phase, activeRoute, effectiveSamplingMs, outboxSync, makePayload, syncPendingCounter, flushOutbox]);
+
+  // 9. Decision Engine evaluation (pure TS, read-only, zero AI calls).
+  const latestFix = position ?? lastKnown;
+  const decision = useMemo(
+    () =>
+      decideNextInstruction({
+        position: latestFix
+          ? {
+              lat: latestFix.lat,
+              lon: latestFix.lon,
+              accuracyMeters: latestFix.accuracy,
+              recordedAtMs: latestFix.recordedAtMs
+            }
+          : null,
+        nowMs: nowTickMs,
+        route: activeRoute,
+        turnPoints: watch?.turnPoints ?? [],
+        assemblyPoint: watch?.assemblyPoint ?? null,
+        ritualState,
+        ritualPackage: ritualState ? DRAFT_HAJJ_UMRAH_PACKAGE : null,
+        missingDayScript,
+        activityTimes: activeActivityTimes,
+        offRouteDurationMs,
+        batteryPct: battery.pct,
+        lowBatteryAlreadyWarned: lowBatteryWarningShown,
+        sosActive: sosAlarmActive,
+        lastSyncMs: lastReport?.wallMs ?? null
+      }),
+    [
+      latestFix,
+      nowTickMs,
+      activeRoute,
+      watch?.turnPoints,
+      watch?.assemblyPoint,
+      ritualState,
+      missingDayScript,
+      activeActivityTimes,
+      offRouteDurationMs,
+      battery.pct,
+      lowBatteryWarningShown,
+      sosAlarmActive,
+      lastReport?.wallMs
+    ]
+  );
+
+  // R31: One-time low-battery warning latch that stays visible until dismissed or recovered > 20%.
+  useEffect(() => {
+    if (battery.pct !== null && battery.pct <= DEFAULT_WATCH_THRESHOLDS.lowBatteryPct) {
+      if (!lowBatteryWarningShown) {
+        setLowBatteryWarningShown(true);
+        setLowBatteryBannerVisible(true);
+        audioAdapter.playNeutralTone('alert');
+      }
+    } else if (battery.pct !== null && battery.pct > DEFAULT_WATCH_THRESHOLDS.lowBatteryPct) {
+      setLowBatteryWarningShown(false);
+      setLowBatteryBannerVisible(false);
     }
-  }, [enqueue, makePayload, refreshWatch, reportOutcome, t]);
+  }, [battery.pct, lowBatteryWarningShown, audioAdapter]);
+
+  // Speak/cue on stage change & off-route transitions (T2.7)
+  useEffect(() => {
+    const currentStageId = ritualState?.currentStageId ?? watch?.stage?.stageId ?? null;
+    if (currentStageId && prevStageIdRef.current && prevStageIdRef.current !== currentStageId) {
+      void audioAdapter.playClip('stage_change').then((res) => {
+        setLastCueText(isAr ? res.fallbackTextAr : res.fallbackTextEn);
+      });
+    }
+    prevStageIdRef.current = currentStageId;
+  }, [ritualState?.currentStageId, watch?.stage?.stageId, audioAdapter, isAr]);
+
+  useEffect(() => {
+    const isOff = decision.warningKind === 'off_route';
+    if (isOff && !prevOffRouteRef.current) {
+      void audioAdapter.playClip('off_route').then((res) => {
+        setLastCueText(isAr ? res.fallbackTextAr : res.fallbackTextEn);
+      });
+      if (decision.distanceMeters !== null) {
+        audioAdapter.speakNumber(decision.distanceMeters, isAr ? 'ar' : 'en');
+      }
+    }
+    prevOffRouteRef.current = isOff;
+  }, [decision.warningKind, decision.distanceMeters, audioAdapter, isAr]);
+
+  // 10. Hardened 3-second SOS hold (T1.7).
+  const triggerSos = useCallback(async () => {
+    if (phaseRef.current !== 'ready') return;
+    const isOffline = typeof navigator !== 'undefined' && !navigator.onLine;
+    const payload = makePayload('sos', isOffline);
+    if (!payload) return;
+
+    sosActiveRef.current = true;
+    setDutyCycleMode('sos');
+    setSosAlarmActive(true);
+    audioAdapter.playNeutralTone('sos');
+    setSosStatus('queued');
+    setSosMessage(t('pilgrim.sosSavedSeekStaff'));
+
+    await outboxSync.enqueueTelemetry(payload, isOffline);
+    await syncPendingCounter();
+
+    if (!isOffline) {
+      await flushOutbox(true);
+    }
+  }, [audioAdapter, flushOutbox, makePayload, outboxSync, syncPendingCounter, t]);
 
   const cancelSosHold = useCallback(() => {
     sosHoldingRef.current = false;
@@ -487,50 +794,144 @@ export function PilgrimPage({ code }: { code: string }) {
       window.cancelAnimationFrame(sosRafRef.current);
       sosRafRef.current = null;
     }
+    if (sosTimerRef.current !== null) {
+      window.clearTimeout(sosTimerRef.current);
+      sosTimerRef.current = null;
+    }
     setHoldProgress(0);
   }, []);
 
   const startSosHold = useCallback(() => {
-    if (sosHoldingRef.current || sosSendingRef.current || phaseRef.current !== 'ready') return;
+    if (sosHoldingRef.current || phaseRef.current !== 'ready') return;
     sosHoldingRef.current = true;
     sosStartRef.current = performance.now();
     setHoldProgress(0);
+
+    sosTimerRef.current = window.setTimeout(() => {
+      if (!sosHoldingRef.current) return;
+      sosHoldingRef.current = false;
+      sosStartRef.current = null;
+      sosTimerRef.current = null;
+      if (sosRafRef.current !== null) {
+        window.cancelAnimationFrame(sosRafRef.current);
+        sosRafRef.current = null;
+      }
+      setHoldProgress(0);
+      void triggerSos();
+    }, DEFAULT_WATCH_THRESHOLDS.sosLongPressMs);
+
     const tick = () => {
       if (!sosHoldingRef.current || sosStartRef.current === null) return;
       const elapsed = performance.now() - sosStartRef.current;
       const progress = Math.min(1, elapsed / DEFAULT_WATCH_THRESHOLDS.sosLongPressMs);
       setHoldProgress(progress);
-      if (progress >= 1) {
-        sosHoldingRef.current = false;
-        sosStartRef.current = null;
-        sosRafRef.current = null;
-        setHoldProgress(0);
-        void triggerSos();
-      } else {
+      if (progress < 1) {
         sosRafRef.current = window.requestAnimationFrame(tick);
       }
     };
     sosRafRef.current = window.requestAnimationFrame(tick);
   }, [triggerSos]);
 
+  // 11. Explicit ritual confirmation in Day View (D-045: NEVER auto-completed by GPS).
+  const handleConfirmRitual = useCallback(
+    async (choice: ConfirmationChoice) => {
+      if (!ritualState || !watchRef.current) return;
+      const result = confirmRitualStep(
+        ritualState,
+        DRAFT_HAJJ_UMRAH_PACKAGE,
+        ritualState.currentStageId,
+        choice,
+        Date.now()
+      );
+      if (!result.allowed) return;
+      const next = result.state;
+      setRitualState(next);
+      try {
+        await storageAdapter.saveProgress(next);
+      } catch {
+        setReportNote(t('pilgrim.offlineQueued'));
+      }
+
+      const isOffline = typeof navigator !== 'undefined' && !navigator.onLine;
+      seqRef.current += 1;
+      void storageAdapter.setMeta('seq', seqRef.current).catch(() => undefined);
+      const packet: FieldIoTPacket = {
+        watchId: watchRef.current.watchId,
+        clientEventId: makeEventId(),
+        stateEpoch: watchRef.current.stateEpoch,
+        simTimestampMs: Date.now(),
+        recordedAtMs: Date.now(),
+        gpsTimestampMs: positionRef.current?.gpsTimestampMs ?? null,
+        queuedOffline: isOffline,
+        eventType: 'stage_summary',
+        compactPayload: {
+          pathwayType: next.pathwayType,
+          stageCode: next.currentStageId,
+          noteCode: choice
+        }
+      };
+      await outboxSync.enqueueFieldIoT(packet, seqRef.current, isOffline);
+      await syncPendingCounter();
+      if (!isOffline) await flushOutbox(true);
+    },
+    [ritualState, storageAdapter, outboxSync, syncPendingCounter, flushOutbox]
+  );
+
+  // 12. Preset help buttons (`D-055`): 3 raise Tier 1 alert -> 5 min OPS; pilgrim_finished is log-only.
+  const handlePresetHelp = useCallback(
+    async (eventType: PresetMessageEventType) => {
+      if (!watchRef.current) return;
+      const clipRes = await audioAdapter.playClip(eventType);
+      setLastCueText(isAr ? clipRes.fallbackTextAr : clipRes.fallbackTextEn);
+
+      const isOffline = typeof navigator !== 'undefined' && !navigator.onLine;
+      const clientEventId = makeEventId();
+      seqRef.current += 1;
+      void storageAdapter.setMeta('seq', seqRef.current).catch(() => undefined);
+      const packet: FieldIoTPacket = {
+        watchId: watchRef.current.watchId,
+        clientEventId,
+        stateEpoch: watchRef.current.stateEpoch,
+        simTimestampMs: Date.now(),
+        recordedAtMs: Date.now(),
+        gpsTimestampMs: positionRef.current?.gpsTimestampMs ?? null,
+        queuedOffline: isOffline,
+        eventType,
+        compactPayload: {
+          stageCode: ritualState?.currentStageId ?? watchRef.current.stage?.stageId
+        }
+      };
+
+      setLastHelpMessage({ eventType, clientEventId, delivered: false });
+      await outboxSync.enqueueFieldIoT(packet, seqRef.current, isOffline);
+      await syncPendingCounter();
+      if (!isOffline) await flushOutbox(true);
+    },
+    [audioAdapter, isAr, ritualState?.currentStageId, storageAdapter, outboxSync, syncPendingCounter, flushOutbox]
+  );
+
   useEffect(() => () => {
     sosHoldingRef.current = false;
     if (sosRafRef.current !== null) window.cancelAnimationFrame(sosRafRef.current);
-    if (geoWatchIdRef.current !== null && typeof navigator !== 'undefined' && navigator.geolocation) {
-      navigator.geolocation.clearWatch(geoWatchIdRef.current);
-    }
-  }, []);
+    if (sosTimerRef.current !== null) window.clearTimeout(sosTimerRef.current);
+    if (retryTimerRef.current !== null) window.clearTimeout(retryTimerRef.current);
+    gpsAdapter.stop();
+  }, [gpsAdapter]);
+
+  const activePathway = useMemo(() => {
+    const key = ritualState?.pathwayType ?? (watch?.stage?.pathwayType as PathwayType | undefined);
+    if (!key || !(key in DRAFT_HAJJ_UMRAH_PACKAGE.pathways)) return null;
+    return DRAFT_HAJJ_UMRAH_PACKAGE.pathways[key];
+  }, [ritualState?.pathwayType, watch?.stage?.pathwayType]);
 
   const stageLabel = useMemo(() => {
-    const stage = watch?.stage;
-    if (!stage) return null;
-    if (stage.packageId && stage.packageId !== DRAFT_HAJJ_UMRAH_PACKAGE.id) return stage.stageId;
-    const pathway = DRAFT_HAJJ_UMRAH_PACKAGE.pathways[stage.pathwayType as keyof typeof DRAFT_HAJJ_UMRAH_PACKAGE.pathways];
-    const node = pathway?.stages.find((s) => s.stageId === stage.stageId);
-    return node ? (isAr ? node.labelAr : node.labelEn) : stage.stageId;
-  }, [watch, isAr]);
+    const stageId = ritualState?.currentStageId ?? watch?.stage?.stageId;
+    if (!stageId) return watch?.journey?.currentStageSummary ?? null;
+    const node = activePathway?.stages.find((s) => s.stageId === stageId);
+    return node ? (isAr ? node.labelAr : node.labelEn) : stageId;
+  }, [ritualState?.currentStageId, watch?.stage?.stageId, watch?.journey?.currentStageSummary, activePathway, isAr]);
 
-  // ----- Non-ready states (never blank) -----
+  // ----- Non-ready states (STATIC_DEMO_MODE strictly preserved!) -----
   if (phase === 'loading') {
     return (
       <Shell>
@@ -572,6 +973,11 @@ export function PilgrimPage({ code }: { code: string }) {
             <AlertTriangle className="h-4 w-4" /> {t('pilgrim.invalidTitle')}
           </div>
           <p>{t('pilgrim.invalidBody')}</p>
+          {pendingCount > 0 && (
+            <p className="mt-2 font-semibold" data-testid="pilgrim-preserved-outbox">
+              {t('pilgrim.preservedOutbox', { count: pendingCount })}
+            </p>
+          )}
         </div>
       </Shell>
     );
@@ -603,238 +1009,190 @@ export function PilgrimPage({ code }: { code: string }) {
             <ShieldAlert className="h-4 w-4" /> {t('pilgrim.sessionRevokedTitle')}
           </div>
           <p>{t('pilgrim.sessionRevoked')}</p>
+          {pendingCount > 0 && (
+            <p className="mt-2 font-semibold" data-testid="pilgrim-preserved-outbox">
+              {t('pilgrim.preservedOutbox', { count: pendingCount })}
+            </p>
+          )}
         </div>
       </Shell>
     );
   }
 
-  const isDraftStage = watch.stage?.approvalStatus === 'draft_synthetic';
-  const withPosition = position !== null;
-  const batteryKnown = battery.supported === true && battery.pct !== null;
-  const sosHolding = holdProgress > 0;
+  const latestAgeSec = secondsSinceTimestamp(latestFix?.recordedAtMs ?? null, nowTickMs);
+  const fixIsStale = latestFix ? isPositionStale(latestFix.recordedAtMs, nowTickMs) : true;
+  const isDraftStage =
+    (ritualState?.approvalStatus ?? watch.stage?.approvalStatus) === 'draft_synthetic';
+  const lastReportSummary = lastReport
+    ? `${lastReport.acked ? `${t('pilgrim.delivered')} · ` : ''}${
+        lastReport.eventType === 'sos'
+          ? t('pilgrim.lastSosReported')
+          : lastReport.withPosition
+            ? t('pilgrim.lastPositionReported')
+            : t('pilgrim.lastEventReported')
+      } · ${new Date(lastReport.wallMs).toLocaleTimeString()}`
+    : null;
 
   return (
     <Shell>
-      {/* Watch identity */}
-      <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm" aria-labelledby="pilgrim-watch-heading">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <div className="text-xs font-medium text-slate-500">{t('pilgrim.yourWatch')}</div>
-            <h1 id="pilgrim-watch-heading" className="font-mono text-2xl font-bold text-slate-900" data-testid="pilgrim-watch-id">
-              {watch.watchId}
-            </h1>
-          </div>
-          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-800">
-            <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-            {t('pilgrim.sessionActive')}
-          </span>
-        </div>
-        <p className="mt-2 text-xs text-slate-500">{t('pilgrim.watchScopeNote')}</p>
-      </section>
-
-      {/* Current ritual stage */}
-      <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm" aria-labelledby="pilgrim-stage-heading">
-        <div className="flex items-center justify-between gap-2">
-          <h2 id="pilgrim-stage-heading" className="text-xs font-semibold text-slate-500">
-            {t('pilgrim.currentStage')}
-          </h2>
-          {watch.stage && (
-            <span
-              className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                isDraftStage ? 'border border-amber-300 bg-amber-100 text-amber-900' : 'bg-emerald-100 text-emerald-900'
-              }`}
-            >
-              {isDraftStage ? t('ritual.badge.draft_synthetic') : watch.stage.approvalStatus ?? ''}
-            </span>
-          )}
-        </div>
-        {watch.stage && stageLabel ? (
-          <>
-            <div className="mt-1 text-xl font-bold text-slate-900" data-testid="pilgrim-current-stage">
-              {stageLabel}
-            </div>
-            <p className="mt-1 text-xs text-slate-500">
-              {t(`ritual.pathway.${watch.stage.pathwayType}`)}
-              {watch.stage.contentVersion ? ` · ${watch.stage.contentVersion}` : ''}
-            </p>
-          </>
-        ) : watch.journey?.currentStageSummary ? (
-          <div className="mt-1 text-lg font-bold text-slate-900" data-testid="pilgrim-current-stage">
-            {watch.journey.currentStageSummary}
-          </div>
-        ) : (
-          <p className="mt-1 text-sm text-slate-600" data-testid="pilgrim-current-stage">
-            {t('pilgrim.noStage')}
-          </p>
-        )}
-        <p className="mt-2 text-[11px] text-slate-500">{t('pilgrim.stageLocationNote')}</p>
-      </section>
-
-      {/* Position status — real browser geolocation only */}
-      <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm space-y-2" aria-labelledby="pilgrim-location-heading">
-        <h2 id="pilgrim-location-heading" className="flex items-center gap-1.5 text-xs font-semibold text-slate-500">
-          <MapPin className="h-3.5 w-3.5" aria-hidden="true" /> {t('pilgrim.positionTitle')}
-        </h2>
-        <div className="flex items-start gap-2 text-sm">
-          {withPosition ? (
-            <>
-              <LocateFixed className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" aria-hidden="true" />
-              <div data-testid="pilgrim-position-status">
-                <div className="font-semibold text-slate-900">{t('pilgrim.geo.watching.title')}</div>
-                <div className="font-mono text-xs text-slate-600" dir="ltr">
-                  {position.lat.toFixed(5)}, {position.lon.toFixed(5)} · ±{Math.round(position.accuracy)} m
-                </div>
-              </div>
-            </>
-          ) : (
-            <>
-              <MapPinOff className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" aria-hidden="true" />
-              <div data-testid="pilgrim-position-status">
-                <div className="font-semibold text-slate-900">{t(`pilgrim.geo.${geoStatus}.title`)}</div>
-                <div className="text-xs text-slate-600">{t(`pilgrim.geo.${geoStatus}.body`)}</div>
-                {lastKnown && (
-                  <div className="mt-1 text-[11px] text-slate-500">
-                    {t('pilgrim.geo.lastKnownOnly', {
-                      lat: lastKnown.lat.toFixed(5),
-                      lon: lastKnown.lon.toFixed(5),
-                      time: new Date(lastKnown.atWallMs).toLocaleTimeString()
-                    })}
-                  </div>
-                )}
-              </div>
-            </>
-          )}
-        </div>
-        {geoStatus !== 'watching' && geoStatus !== 'requesting' && (
-          <button
-            type="button"
-            onClick={startTracking}
-            className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50"
-          >
-            {t('pilgrim.geo.retry')}
-          </button>
-        )}
-      </section>
-
-      {/* Battery + connection status */}
-      <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm text-sm space-y-2">
-        <div className="flex items-center justify-between gap-2">
-          <span className="flex items-center gap-1.5 text-xs font-semibold text-slate-500">
-            <BatteryCharging className="h-3.5 w-3.5" aria-hidden="true" /> {t('pilgrim.batteryTitle')}
-          </span>
-          <span
-            className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-semibold ${
-              online ? 'bg-emerald-50 text-emerald-800' : 'bg-amber-100 text-amber-900'
-            }`}
-            data-testid="pilgrim-online-status"
-          >
-            <Radio className="h-3 w-3" aria-hidden="true" />
-            {online ? t('pilgrim.online') : t('pilgrim.offline')}
-          </span>
-        </div>
-        <div data-testid="pilgrim-battery-status">
-          {batteryKnown ? (
-            <span className="font-semibold text-slate-900">
-              {battery.pct}% {battery.charging ? `· ${t('pilgrim.charging')}` : ''}
-            </span>
-          ) : (
-            <span className="text-xs text-slate-600">{t('pilgrim.batteryUnknown')}</span>
-          )}
-        </div>
-        <div className="border-t border-slate-100 pt-2 text-xs text-slate-600" data-testid="pilgrim-report-status">
-          {queueLength > 0 && (
-            <div className="font-medium text-amber-800">{t('pilgrim.queuedCount', { count: queueLength })}</div>
-          )}
-          {lastReport ? (
-            <div className="flex items-center gap-1.5">
-              <Clock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span>
-                {lastReport.eventType === 'sos'
-                  ? t('pilgrim.lastSosReported')
-                  : lastReport.withPosition
-                    ? t('pilgrim.lastPositionReported')
-                    : t('pilgrim.lastEventReported')}
-                {' · '}
-                {new Date(lastReport.wallMs).toLocaleTimeString()}
-              </span>
-            </div>
-          ) : (
-            <span>{t('pilgrim.noReportYet')}</span>
-          )}
-          {reportNote && <div className="mt-1 text-amber-800">{reportNote}</div>}
-        </div>
-      </section>
-
-      {/* SOS — existing 3-second hold wired to the watch session */}
-      <section className="rounded-xl border border-red-200 bg-red-50/80 p-4 space-y-2" aria-labelledby="pilgrim-sos-heading">
-        <h2 id="pilgrim-sos-heading" className="flex items-center gap-1.5 text-sm font-bold text-red-950">
-          <ShieldAlert className="h-4 w-4" aria-hidden="true" /> {t('pilgrim.sosTitle')}
-        </h2>
-        <p className="text-xs text-red-900">{t('pilgrim.sosHoldHint')}</p>
-        <button
-          type="button"
-          data-testid="pilgrim-sos-button"
-          disabled={sosStatus === 'sending'}
-          aria-pressed={sosHolding}
-          onPointerDown={(event) => {
-            event.preventDefault();
-            try {
-              event.currentTarget.setPointerCapture?.(event.pointerId);
-            } catch {
-              // pointer capture is best-effort
-            }
-            startSosHold();
-          }}
-          onPointerUp={cancelSosHold}
-          onPointerCancel={cancelSosHold}
-          onPointerLeave={cancelSosHold}
-          onLostPointerCapture={cancelSosHold}
-          onKeyDown={(event) => {
-            if ((event.key === ' ' || event.key === 'Enter') && !event.repeat) {
-              event.preventDefault();
-              startSosHold();
-            }
-          }}
-          onKeyUp={(event) => {
-            if (event.key === ' ' || event.key === 'Enter') {
-              event.preventDefault();
-              cancelSosHold();
-            }
-          }}
-          onBlur={cancelSosHold}
-          onContextMenu={(event) => event.preventDefault()}
-          className="relative w-full touch-none select-none overflow-hidden rounded-xl bg-red-700 px-4 py-4 text-base font-bold text-white shadow-sm disabled:opacity-60"
-          style={{ touchAction: 'none' }}
+      {/* Hidden-page gap disclosure on watch screen */}
+      {hiddenGapSeconds !== null && overlay === 'watch' && (
+        <div
+          role="alert"
+          data-testid="hidden-page-gap"
+          className="rounded-xl border border-amber-300 bg-amber-50 p-2.5 text-[11px] font-medium text-amber-950"
         >
-          <span
-            aria-hidden="true"
-            className="absolute inset-y-0 start-0 bg-red-900/60"
-            style={{ width: `${Math.round(holdProgress * 100)}%` }}
-          />
-          <span className="relative">
-            {sosStatus === 'sending' ? t('pilgrim.sosSending') : t('pilgrim.sosButton')}
-          </span>
-        </button>
-        {sosMessage && (
-          <div
-            role={sosStatus === 'sent' || sosStatus === 'queued' ? 'status' : 'alert'}
-            data-testid="pilgrim-sos-message"
-            className={`rounded-lg px-3 py-2 text-xs font-medium ${
-              sosStatus === 'sent'
-                ? 'bg-emerald-100 text-emerald-900'
-                : sosStatus === 'error'
-                  ? 'bg-red-100 text-red-900'
-                  : 'bg-amber-100 text-amber-950'
-            }`}
-          >
-            {sosMessage}
-          </div>
-        )}
-        <p className="text-[11px] text-red-900">{t('pilgrim.sosUnknownLocationNote')}</p>
-      </section>
+          {t('watchAudio.hiddenGapDisclosure', { seconds: hiddenGapSeconds })}
+        </div>
+      )}
 
-      {/* Honest demo / safety framing */}
-      <footer className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-[11px] leading-relaxed text-amber-950">
+      {/* R18: Non-blocking session-expired / revoked banner — offline watch keeps working */}
+      {sessionExpired && overlay === 'watch' && (
+        <div
+          role="alert"
+          data-testid="pilgrim-session-revoked"
+          className="rounded-xl border border-red-300 bg-red-50 p-2.5 text-[11px] font-medium text-red-950 space-y-1"
+        >
+          <div className="font-bold">{t('pilgrim.sessionRevokedTitle')}</div>
+          <p>{t('pilgrim.sessionRevokedOfflineContinues')}</p>
+          {pendingCount > 0 && (
+            <p className="font-semibold" data-testid="pilgrim-preserved-outbox">
+              {t('pilgrim.preservedOutbox', { count: pendingCount })}
+            </p>
+          )}
+        </div>
+      )}
+
+      {/* R34: Honest SHA-256 package checksum mismatch warning */}
+      {packageChecksumError && overlay === 'watch' && (
+        <div
+          role="alert"
+          data-testid="pilgrim-package-checksum-error"
+          className="rounded-xl border border-amber-400 bg-amber-50 p-2.5 text-[11px] font-medium text-amber-950"
+        >
+          {t('pilgrim.packageChecksumFailed')}
+        </div>
+      )}
+
+      {overlay === 'watch' && (
+        <WatchFace
+          watchId={watch.watchId}
+          isAr={isAr}
+          nowTickMs={nowTickMs}
+          stageLabel={stageLabel}
+          isDraftStage={isDraftStage}
+          decision={decision}
+          batteryPct={battery.pct}
+          batterySupported={battery.supported}
+          batteryCharging={battery.charging === true}
+          lowBatteryBannerVisible={lowBatteryBannerVisible}
+          onDismissLowBattery={() => setLowBatteryBannerVisible(false)}
+          dutyCycleMode={sosAlarmActive ? 'sos' : dutyCycleMode}
+          onToggleStandby={() => {
+            if (sosActiveRef.current) return;
+            setDutyCycleMode((m) => (m === 'standby' ? 'normal' : 'standby'));
+          }}
+          pilgrimPlan={watch.pilgrimPlan ?? null}
+          verifiedPackage={
+            verifiedHotelPkg
+              ? { id: verifiedHotelPkg.id, version: verifiedHotelPkg.version, checksumSha256: verifiedHotelPkg.checksumSha256 }
+              : null
+          }
+          online={online && !sessionExpired}
+          latestAgeSec={latestAgeSec}
+          fixIsStale={fixIsStale}
+          positionSimulated={latestFix?.simulated === true}
+          positionCoords={
+            latestFix ? { lat: latestFix.lat, lon: latestFix.lon, accuracy: latestFix.accuracy } : null
+          }
+          pendingCount={pendingCount}
+          lastReportSummary={lastReportSummary}
+          reportNote={reportNote}
+          sosAlarmActive={sosAlarmActive}
+          sosStatus={sosStatus}
+          sosMessage={sosMessage}
+          holdProgress={holdProgress}
+          tapOrientationOpen={tapOrientationOpen}
+          onTapFace={() => {
+            setTapOrientationOpen((v) => !v);
+            void audioAdapter.playClip('where_am_i').then((res) => {
+              setLastCueText(isAr ? res.fallbackTextAr : res.fallbackTextEn);
+            });
+            if (decision.distanceMeters !== null) {
+              audioAdapter.speakNumber(decision.distanceMeters, isAr ? 'ar' : 'en');
+            } else if (decision.countdownSeconds !== null && decision.countdownSeconds > 0) {
+              audioAdapter.speakNumber(Math.ceil(decision.countdownSeconds / 60), isAr ? 'ar' : 'en');
+            }
+          }}
+          onStartSosHold={startSosHold}
+          onCancelSosHold={cancelSosHold}
+          onOpenDayView={() => setOverlay('day')}
+          onOpenHelp={() => setOverlay('help')}
+          onToggleMap={() => setMapOpen((v) => !v)}
+          onOpenAudio={() => setOverlay('audio')}
+          mapOpen={mapOpen}
+        />
+      )}
+
+      {overlay === 'day' && (
+        <WatchDayView
+          isAr={isAr}
+          pathway={activePathway}
+          ritualState={ritualState}
+          missingDayScript={missingDayScript}
+          onConfirm={(choice) => void handleConfirmRitual(choice)}
+          onRepeat={() => {
+            void audioAdapter.playClip('repeat_instructions').then((res) => {
+              setLastCueText(isAr ? res.fallbackTextAr : res.fallbackTextEn);
+            });
+            if (decision.distanceMeters !== null) {
+              audioAdapter.speakNumber(decision.distanceMeters, isAr ? 'ar' : 'en');
+            } else if (decision.countdownSeconds !== null && decision.countdownSeconds > 0) {
+              audioAdapter.speakNumber(Math.ceil(decision.countdownSeconds / 60), isAr ? 'ar' : 'en');
+            }
+          }}
+          onClose={() => setOverlay('watch')}
+        />
+      )}
+
+      {overlay === 'help' && (
+        <WatchHelpSheet
+          isAr={isAr}
+          lastMessage={lastHelpMessage}
+          onSelect={(eventType) => void handlePresetHelp(eventType)}
+          onClose={() => setOverlay('watch')}
+        />
+      )}
+
+      {overlay === 'audio' && (
+        <WatchAudioPanel
+          isAr={isAr}
+          unlocked={audioUnlocked}
+          arabicVoiceAvailable={audioAdapter.isArabicVoiceAvailable()}
+          wakeLockActive={wakeLockActive}
+          missingScripts={audioAdapter.listMissingScripts()}
+          lastCueText={lastCueText}
+          hiddenGapSeconds={hiddenGapSeconds}
+          onUnlock={() => {
+            const ok = audioAdapter.unlockOnUserGesture();
+            setAudioUnlocked(ok);
+          }}
+          onClose={() => setOverlay('watch')}
+        />
+      )}
+
+      {/* On-demand map ONLY — completely unmounted when closed (D-042) */}
+      {mapOpen && (
+        <WatchOnDemandMap
+          isAr={isAr}
+          transport={transportAdapter}
+          position={latestFix && !fixIsStale ? { lat: latestFix.lat, lon: latestFix.lon } : null}
+          routeWaypoints={activeRoute?.waypoints ?? []}
+          onClose={() => setMapOpen(false)}
+        />
+      )}
+
+      <footer className="rounded-xl border border-amber-200 bg-amber-50 p-2.5 text-[10px] leading-relaxed text-amber-950">
         {t('pilgrim.demoFooter')}
       </footer>
     </Shell>

@@ -43,6 +43,23 @@ export interface WaypointRoute {
   waypoints: Array<LatLon & { labelEn?: string; labelAr?: string }>;
 }
 
+export interface TurnPoint {
+  index: number;
+  lat: number;
+  lon: number;
+  bearingChangeDeg: number;
+  direction: 'left' | 'right' | 'turn_around';
+  distanceFromStartMeters: number;
+}
+
+export interface ActivityTimeWindow {
+  stageId?: string;
+  labelAr: string;
+  labelEn: string;
+  startsAtMs: number;
+  endsAtMs?: number;
+}
+
 export interface GuidanceCue {
   direction: GuidanceDirection;
   distanceToNextMeters: number;
@@ -64,6 +81,12 @@ export interface LoRaPayload {
   seq: number;
   stateEpoch: number;
   simTimestampMs: number;
+  /** Device wall-clock capture time (ms since epoch), preserved without server overwrite (D-056). */
+  recordedAtMs?: number;
+  /** Optional GPS fix timestamp (pos.timestamp), preserved alongside recordedAtMs when available. */
+  gpsTimestampMs?: number | null;
+  /** True when the event was buffered offline before transmission (used for late-SOS flagging). */
+  queuedOffline?: boolean;
   lat: number | null;
   lon: number | null;
   /** null means the browser did not expose a battery reading (never a fabricated percentage). */
@@ -95,6 +118,10 @@ export interface UplinkResponse {
   accepted: boolean;
   deduplicated: boolean;
   stateEpoch: number;
+  /** Server wall-clock receipt timestamp (ms since epoch) returned on acknowledgement (D-056). */
+  receivedAtMs?: number;
+  /** Server acknowledgement identifier confirming receipt before marking delivered. */
+  ackId?: string;
   pendingCommands: WatchCommand[];
   serverSyncHints?: {
     latestRouteVersion?: number | null;

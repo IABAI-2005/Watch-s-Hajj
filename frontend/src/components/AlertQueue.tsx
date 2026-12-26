@@ -15,6 +15,8 @@ export interface AlertItem {
   owner_role: string | null;
   opened_sim_ms: number;
   fallback_to_tier2_reason: string | null;
+  device_pressed_at_ms?: number | null;
+  is_late_sos?: number;
 }
 
 export function AlertQueue({
@@ -79,6 +81,18 @@ export function AlertQueue({
                       {a.status}
                     </span>
                     <span className="text-slate-500">[{a.tier1_routing_mode}]</span>
+                    {a.is_late_sos === 1 && (
+                      <span
+                        data-testid={`late-sos-badge-${a.id}`}
+                        className="rounded bg-amber-200 px-1.5 py-0.5 font-semibold text-amber-950"
+                      >
+                        LATE SOS
+                        {a.device_pressed_at_ms
+                          ? ` · pressed ${new Date(a.device_pressed_at_ms).toLocaleTimeString()}`
+                          : ''}
+                        {` · rx ${new Date(a.opened_sim_ms).toLocaleTimeString()}`}
+                      </span>
+                    )}
                     {a.owner_user_id && (
                       <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-emerald-800">
                         {t('alerts.owner')}: {a.owner_user_id}

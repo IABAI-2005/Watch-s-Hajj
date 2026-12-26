@@ -18,10 +18,11 @@
     "start": "npm --workspace=backend run start",
     "db:seed": "npm --workspace=backend run db:seed",
     "db:reset:demo": "node --experimental-strip-types scripts/reset-demo-db.mjs",
-    "test": "npm --workspace=packages/watch-core run test && npm --workspace=backend run test",
+    "test": "npm --workspace=packages/watch-core run test && npm --workspace=backend run test && npm --workspace=frontend run test",
     "typecheck": "npm --workspace=packages/watch-core run typecheck && npm --workspace=backend run typecheck && npm --workspace=frontend run typecheck",
     "test:e2e": "npm --workspace=frontend run test:e2e",
     "test:e2e:002": "npm --workspace=frontend run test:e2e:002",
+    "test:e2e:003": "npm --workspace=frontend run test:e2e:003",
     "test:e2e:map-gate": "npm --workspace=frontend run test:e2e:map-gate",
     "map:verify": "node --experimental-strip-types scripts/verify-map.ts"
   }

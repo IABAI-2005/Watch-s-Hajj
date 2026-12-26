@@ -60,6 +60,8 @@ export function clearSessionCookie(reply: FastifyReply): void {
 // and its claims are bound to one watch + one active access-code row (revocable).
 export const WATCH_SESSION_COOKIE_NAME = 'spw_watch_session';
 export const WATCH_SESSION_TTL_SECONDS = 12 * 60 * 60;
+/** Feature 003 (D-054): sliding 24 h cookie TTL while the linked hotel stay remains active. */
+export const WATCH_STAY_SLIDING_TTL_SECONDS = 24 * 60 * 60;
 
 export interface WatchSessionClaims {
   sub: string;
@@ -111,12 +113,16 @@ export function verifyWatchSessionJwt(token: string, secret: string): WatchSessi
   }
 }
 
-export function setWatchSessionCookie(reply: FastifyReply, token: string): void {
+export function setWatchSessionCookie(
+  reply: FastifyReply,
+  token: string,
+  ttlSeconds = WATCH_SESSION_TTL_SECONDS
+): void {
   reply.setCookie(WATCH_SESSION_COOKIE_NAME, token, {
     httpOnly: true,
     sameSite: 'lax',
     path: '/',
-    maxAge: WATCH_SESSION_TTL_SECONDS
+    maxAge: ttlSeconds
   });
 }
 

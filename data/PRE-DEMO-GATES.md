@@ -1,8 +1,8 @@
-# External Readiness & Pre-Demo Gates — Smart Pilgrim Watch (Features 001 & 002)
+# External Readiness & Pre-Demo Gates — Smart Pilgrim Watch (Features 001, 002 & 003)
 
 **Status**: Open external dependencies tracked explicitly and honestly (NOT silently resolved).
 
-> **Important Distinction (`D-051`):** **Technical Completion** of Feature 001 (`001-phase1-simulation-platform`) or Feature 002 (`002-ai-ritual-companion`) means the software, simulation, automated tests, documentation, and feasibility deliverables meet approved technical acceptance criteria. Technical completion **MUST NEVER** be represented as production readiness, religious approval, legal PDPL compliance certification, or proven physical hardware readiness while any gate below remains open.
+> **Important Distinction (`D-051`):** **Technical Completion** of Feature 001 (`001-phase1-simulation-platform`), Feature 002 (`002-ai-ritual-companion`), or Feature 003 (`003-watch-offline`) means the software, simulation, automated tests, documentation, and feasibility deliverables meet approved technical acceptance criteria. Technical completion **MUST NEVER** be represented as production readiness, religious approval, legal PDPL compliance certification, or proven physical hardware readiness while any gate below remains open.
 
 ---
 
@@ -19,7 +19,7 @@
 - **Required before Ministry demo (`001` dashboard map):** Select a legally reusable source (e.g., OSM extract under ODbL 1.0 with attribution + share-alike review, or authorized Saudi Ministry GIS extract with written permission), place `makkah.pmtiles`, `style.json`, `glyphs/`, `sprites/`, `rtl-text.js`, and `manifest.json` in runtime `data/map/` (outside `frontend/public/`), then run:
   - `npm run map:verify`
   - `npm run test:e2e:map-gate`
-- **Additional requirement for Feature 002+ (on-watch dual-mode map):** Independently validate compressed archive size, storage footprint, battery impact, thermal behavior, and rendering performance on physical watch hardware (`D-042`, `D-049`).
+- **Additional requirement for Feature 002+ (on-watch dual-mode map):** Independently validate compressed archive size, storage footprint, battery impact, thermal behavior, and rendering performance on physical watch hardware (`D-042`, `D-049`). Feature 003's browser-side on-device storage budgets (documented in `WATCH-MODE.md`) do not close this hardware gate.
 
 ### Gate 3 — Formal Saudi PDPL Legal Review (`CHK026`, `CHK036`, `D-008`, `D-050`, `D-051`)
 - **Status:** **OPEN / UNVERIFIED**
@@ -29,6 +29,8 @@
   - Legal classification of ritual-state, journey-summary, and assistant-interaction data (pseudonymous-on-wire / server-identifiable vs. anonymized).
   - Distinction between operationally necessary data and optional data collection, consent requirements, and legal retention start-triggers.
   - Saudi PDPL implementing regulations, cross-border/in-Kingdom hosting rules, and liability limits.
+
+- **Additional note for Feature 003 (`D-056`):** Browser-side persistent storage (`IndexedDB` / `CacheStorage`) and honest wipe-on-return semantics require formal PDPL review alongside server-side retention before any real pilgrim data is stored on devices.
 
 ### Gate 4 — Hardware Laboratory & Field Validation (`D-003`, `D-042`, `D-047`, `D-049`, `D-051`)
 - **Status:** **OPEN / UNVERIFIED** — hardware architecture decision remains open (`dual-processor MCU + App SoC` vs. `single-processor wearable SoC`).

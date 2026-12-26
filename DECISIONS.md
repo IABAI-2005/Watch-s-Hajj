@@ -558,6 +558,68 @@ This file records **confirmed decisions only**, each with its reasoning and date
   - Regenerating the code revokes all prior codes (and therefore sessions bound to them); codes are also revoked when the watch leaves the pilgrim (return/transfer/wipe). Operator/admin ingestion role checks are unchanged.
 - **Reasoning:** Matches the review's recommended lightest identity path, needs no password for an elderly pilgrim, keeps operator RBAC and audit trails intact, and is revocable server-side without rewriting history.
 
+### D-053 — Hotel Route Authoring & Activity Times by HOS with OPS Approval Gate
+- **Date:** 2026-12-26
+- **Status:** **Formally Approved (2026-12-26)**
+- **Dependencies:** `D-019`, `D-020`, `D-023`, `D-043`, `D-045`, `D-046`, `D-051`
+- **Decision:**
+  - When `hotels.cap_journey_operations = 1`, `Hotel Operations Staff (HOS)` MAY author walking routes (waypoint lists) and enter non-religious activity times (e.g., "Departure to Mina — 05:30") **strictly for their own hotel** (`hotel_id = user.hotelId`).
+  - Every route created or modified by `HOS` is forced to `is_approved = 0` and MUST remain invisible to pilgrim watches and ineligible for provisioning until an `Operations Room Operator (OPS)` or `System Admin (ADM)` explicitly approves it (`is_approved = 1`, recording `approved_by_user_id` and `approved_at`).
+  - `ADM`-authored global/ministry routes (`hotel_id IS NULL`) retain their existing Feature 001 default (`is_approved = 1`) so Feature 001/002 behavior and tests remain untouched.
+  - `Hotel Inventory Staff (HIS)` provisions **only approved routes** belonging to their own hotel or approved global routes (`hotel_id IS NULL`), and never authors or modifies routes.
+  - `GET /api/v1/routes` MUST be scoped strictly to own `hotel_id` + approved global routes (`hotel_id IS NULL AND is_approved = 1`) for `HIS` and `HOS` (`HOS` may also view its own hotel's pending drafts with `is_approved = 0`). `OPS`/`ADM` retain full read visibility across all hotels.
+  - When a route is approved and packaged, the server deterministically precomputes `turn_points_json` using `@spw/watch-core` geometry functions. No routing engine runs on the watch.
+  - Straight-line direction mode activates when no approved route is assigned or when the pilgrim is more than `150 meters` from the assigned approved route, targeting the nearest approved-route point (or assigned assembly point when no route exists or when closer), explicitly worded as a straight-line direction and not a walking path (`2026-12-26` clarification).
+  - **Additive Schema:** `waypoint_routes` gains nullable `hotel_id`, `activity_times_json`, `turn_points_json`, `approved_by_user_id`, and `approved_at`. A new `hotel_packages` table stores versioned, SHA-256 checksummed per-hotel offline packages (map metadata, approved routes + turn points, audio manifest).
+- **Never:** `HOS` never edits religious rules, ritual sequences, scholarly-approved content, or another hotel's routes or activity times. Route authoring or arrival at a waypoint never auto-completes a ritual step (`D-045`).
+- **Reasoning:** Keeps the six-role model intact while letting the hotel prepare camp-specific routes behind a Ministry approval gate before anything reaches a pilgrim watch.
+
+### D-054 — Watch Session Valid for the Hotel Stay, Revocable & Offline-Resilient (Extends D-052)
+- **Date:** 2026-12-26
+- **Status:** **Formally Approved (2026-12-26)**
+- **Dependencies:** `D-024`, `D-036`, `D-050`, `D-052`
+- **Decision:**
+  - The watch-scoped pilgrim session introduced in `D-052` is anchored to the **active hotel stay** (`hotel_stays.status = 'active'`) rather than a fixed 12-hour wall-clock limit.
+  - The session token uses a **sliding 24-hour TTL** silently refreshed on `GET /api/v1/pilgrim/me` (issuing a fresh HTTP-only cookie) while the hotel stay remains `active`, the watch remains `assigned`, and the `watch_access_codes` row is unrevoked.
+  - For an `ownership_transferred_kept` watch (`D-036`, no active hotel stay), the session retains `D-052`'s **12-hour renewable TTL** while the watch access code remains unrevoked and `device_has_pilgrim_data = 1`.
+  - The session is **immediately revocable at any time** by: (a) regenerating the watch access code (`D-052`), (b) explicit revocation via `POST /api/v1/watches/:id/access-code/revoke`, (c) watch return/wipe, or (d) hotel stay ending (`ended_return`, `ended_keep_transfer`, `ended_checkout`).
+  - **Offline Survival & No Silent Discard:** If the session expires or the server is unreachable while offline, the watch MUST keep operating locally (cached watch face, ritual progress, position track, and persistent outbox). Unsent outbox events MUST **never** be silently discarded on HTTP `401`/`403`; they remain preserved for authorized reconnection or formal handover (`D-050`).
+  - Revocation is detected on the next server contact; while offline, the watch displays `"لا توجد بوابة — الرسائل محفوظة"`.
+- **Never:** A watch session never acquires any of the 6 user roles, never accesses operator routes, and never exposes another watch's data.
+- **Reasoning:** Elderly pilgrims cannot re-authenticate mid-journey; the active stay is the natural trust boundary, while revocation + offline preservation protect both security and safety events.
+
+### D-055 — Four Preset Help Message Event Types, Single 5-Min Escalation & Non-Destructive `field_iot_events` Rebuild
+- **Date:** 2026-12-26
+- **Status:** **Formally Approved (2026-12-26)** — including explicit approval for the idempotent, non-destructive transactional rebuild of `field_iot_events`.
+- **Dependencies:** `D-030`, `D-031`, `D-035`, `D-045`, `D-048`, `D-050`
+- **Decision:**
+  - The watch `"مساعدة"` button exposes **exactly four** preset, non-free-text, spoken icon buttons transported over the existing Field IoT Channel (`POST /api/v1/field-iot/uplink`) as additive `field_iot_events.event_type` values:
+    1. `pilgrim_lost` (`أنا تائه`) — opens a `journey_alerts` record (`type = 'guide_referral'`, `preset_help_type = 'pilgrim_lost'`, `escalation_timeout_minutes = 5`) routed to the hotel's configured eligible Tier 1 recipients (`D-031`/`D-035`), escalating **once** to `OPS` after **5 minutes** if unacknowledged (no 2-minute SOS-style repeat re-flagging).
+    2. `pilgrim_exhausted` (`تعبت`) — same routing and single 5-minute escalation as `pilgrim_lost`.
+    3. `pilgrim_need_help` (`أحتاج مساعدة`) — same routing and single 5-minute escalation as `pilgrim_lost`.
+    4. `pilgrim_finished` (`انتهيت`) — **log-only**: stored in `field_iot_events` and shown in compact staff views; opens **no alert**, triggers **no escalation**, and completes **no ritual step** (`D-045`).
+  - All four events are pseudonymous on the wire (zero direct PII, zero raw audio), idempotent by `(watch_id, client_event_id)`, and carry device `recordedAtMs` (plus optional `gpsTimestampMs`). Escalation timers run strictly from **server receipt** (`opened_sim_ms`).
+  - Existing non-preset Feature 002 `guide_referral` alerts retain their configurable **10-minute** default unchanged via `COALESCE(escalation_timeout_minutes, <setting>)`.
+  - **Approved Schema Migration:** Execute an **idempotent, non-destructive transactional table rebuild** of `field_iot_events` (`BEGIN IMMEDIATE`, guarded by inspecting `sqlite_master` SQL so it runs at most once), copying 100% of existing rows, expanding the `event_type CHECK` constraint to allow all 9 values (5 existing + 4 preset help), adding `recorded_at_ms` and `gps_timestamp_ms`, and preserving existing indexes and foreign keys.
+- **Never:** No free-text messaging, no chat, no SMS or `sms:` links, and no automated religious completion or ruling.
+- **Reasoning:** Elderly pilgrims under stress need four clear spoken buttons while keeping the alert model small, deterministic, auditable, and non-destructive.
+
+### D-056 — On-Device Storage, Device Timestamps, Duty-Cycle Sync, Role-Scoped Replay & Honest Wipe-on-Return
+- **Date:** 2026-12-26
+- **Status:** **Formally Approved (2026-12-26)**
+- **Dependencies:** `D-008`, `D-009`, `D-020`, `D-024`, `D-028`, `D-038`, `D-042`, `D-043`, `D-048`, `D-050`
+- **Decision:**
+  - **Offline Shell & Package:** A Service Worker (`frontend/public/sw.js`, registered by `frontend/src/registerServiceWorker.ts`) caches the app shell and watch package assets for offline reload of `/p/<code>`. Requests to `/api/*` are strictly **network-only**.
+  - **IndexedDB Persistence (`watch-offline-v1`):** Holds `package`, `progress`, `track`, `outbox` (keyed by `clientEventId` for idempotency), and `meta`. Outbox replays in FIFO order with bounded backoff (`5 s` up to `60 s`) while the page is open.
+  - **Retention & Eviction Policy (`2026-12-26` clarification):** Discrete safety and operational outbox events (`SOS`, preset help messages, ritual confirmations) MUST **never** be silently evicted before server acknowledgement or formal return handover (`D-050`). Routine local location track storage retains at least `24 hours` of 10-second points where space permits and, under storage pressure, prunes only the oldest routine track points first while warning the user honestly if storage fills.
+  - **Truthful Timestamps & Freshness (`2026-12-26` clarification):** Every uplinked event carries `recordedAtMs` (device wall clock) and optional `gpsTimestampMs` (`pos.timestamp` when supplied). The server stores both alongside its own receive timestamps (`sim_timestamp_ms` / `ingested_wall_at`) and **never overwrites** device values. Alert escalation timers run from server receipt. Any position fix older than `30 seconds` is stale and MUST NOT be displayed as live. Any SOS received more than `60 seconds` after `recordedAtMs` (or queued while offline before delivery) is flagged (`is_late_sos = 1`, `device_pressed_at_ms`).
+  - **Sampling vs. Duty-Cycle Uplink (`2026-12-26` clarification):** Position is recorded **locally** every `10 seconds` normally (slowing to `60 seconds` when battery is `≤ 20%` without active SOS, reverting to `10 seconds` if SOS activates or battery recovers above `20%`). Network uplinks occur strictly at the existing duty cycle (**5 min normal**, **30 s during SOS**, **60 min standby**) and **immediately** on discrete events.
+  - **Ack-Before-Delivered:** An outbox item is displayed as `"تم التسليم"` only after explicit server HTTP 200 acknowledgement. Until then, SOS displays `"محفوظة ولم تصل بعد"` and instructs the pilgrim to seek a nearby staff member.
+  - **Handover vs. On-Device Track Replay (`2026-12-26` clarification):** Staff handover verification is permitted for `HIS`, `HOS` (own hotel), `OPS`, and `ADM` using device-readiness checks only (no location, SOS, or ritual history exposed to `HIS`). On-device track replay is restricted to `OPS`, `GS` (active assigned group), and `HOS` (own hotel, active stay, with `cap_live_location = 1`), explicitly denying `HIS`; server-side historical tracks remain exclusively `OPS`-only (`D-038`).
+  - **Honest Wipe on Return:** Extending `D-024`/`D-050`, watch return flushes or formally hands over unsent outbox events, then executes real browser `indexedDB.deleteDatabase('watch-offline-v1')` and `caches.delete(...)`, records the wipe result in `watch_device_wipes`, and reports `"تم المسح"` **only** when deletion actually ran and succeeded.
+- **Never:** Never fabricate delivery, battery, position, timestamps, audio, or wipe confirmation. Browser storage is best-effort compared to hardware secure storage (`WATCH-MODE.md`).
+- **Reasoning:** Preserves truthful timing, prevents data loss during prolonged offline intervals, maintains strict RBAC boundaries, and protects reused devices on return.
+
 ---
 
 ## Requirements Traceability to `IDEA.docx` (Active, Superseded & Deferred)

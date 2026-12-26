@@ -30,7 +30,24 @@ test('all six roles open their dashboard with role-scoped navigation', async ({ 
     await expect.poll(async () => page.evaluate(async () => (await fetch('/api/v1/auth/me', { credentials: 'same-origin' })).status)).toBe(200);
     await expect(page.getByTestId('sim-clock-bar')).toBeVisible();
     await expect(page.getByRole('button', { name: account.dashboard }).first()).toBeVisible();
-    await expect(page.getByRole('button', { name: /Reset demo data/i })).toHaveCount(account.canReset ? 1 : 0);
+    const demoStatus = await page.evaluate(async () => {
+      const res = await fetch('/api/v1/simulation/demo/status', { credentials: 'same-origin' });
+      return (await res.json()) as { resetAvailable: boolean };
+    });
+    const expectResetVisible = account.canReset && demoStatus.resetAvailable;
+    await expect(page.getByRole('button', { name: /Reset demo data/i })).toHaveCount(expectResetVisible ? 1 : 0);
+    if (account.canReset && !demoStatus.resetAvailable) {
+      // Security contract: non-demo/isolated databases must reject reset attempts with HTTP 403.
+      const resetStatus = await page.evaluate(async () => {
+        const res = await fetch('/api/v1/simulation/demo/reset', {
+          method: 'POST',
+          headers: { 'x-spw-csrf': '1' },
+          credentials: 'same-origin'
+        });
+        return res.status;
+      });
+      expect(resetStatus).toBe(403);
+    }
     await expect(page.getByRole('button', { name: /Virtual Watch/i })).toHaveCount(account.canSimulate ? 1 : 0);
   }
 });

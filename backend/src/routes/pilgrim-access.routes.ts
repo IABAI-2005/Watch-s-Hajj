@@ -25,13 +25,18 @@ export function registerPilgrimAccessRoutes(
         'رمز دخول الساعة غير صالح أو منتهي الصلاحية'
       );
     }
-    const token = signWatchSessionJwt(redeemed.watchId, redeemed.codeId, ctx.config.jwtSecret);
-    setWatchSessionCookie(reply, token);
+    const ttlSeconds = watchAccessService.getSessionTtlSeconds(redeemed.watchId);
+    const token = signWatchSessionJwt(redeemed.watchId, redeemed.codeId, ctx.config.jwtSecret, ttlSeconds);
+    setWatchSessionCookie(reply, token, ttlSeconds);
     return watchAccessService.getPilgrimState(redeemed.watchId, now);
   });
 
-  app.get('/api/v1/pilgrim/me', async (request) => {
+  app.get('/api/v1/pilgrim/me', async (request, reply) => {
     const session = ctx.requireWatchSession(request);
+    // D-054: silently refresh the sliding watch-session cookie while the stay remains active.
+    const ttlSeconds = watchAccessService.getSessionTtlSeconds(session.watchId);
+    const refreshed = signWatchSessionJwt(session.watchId, session.codeId, ctx.config.jwtSecret, ttlSeconds);
+    setWatchSessionCookie(reply, refreshed, ttlSeconds);
     return watchAccessService.getPilgrimState(session.watchId, ctx.clockService.nowMs());
   });
 
@@ -44,6 +49,12 @@ export function registerPilgrimAccessRoutes(
     const user = ctx.requireAuth(request);
     const { id } = request.params as { id: string };
     return watchAccessService.issueCode(id, user, ctx.clockService.nowMs());
+  });
+
+  app.post('/api/v1/watches/:id/access-code/revoke', async (request) => {
+    const user = ctx.requireAuth(request);
+    const { id } = request.params as { id: string };
+    return watchAccessService.revokeCode(id, user, ctx.clockService.nowMs());
   });
 
   app.get('/api/v1/watches/:id/access-code/status', async (request) => {

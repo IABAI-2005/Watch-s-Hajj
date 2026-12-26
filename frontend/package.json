@@ -7,10 +7,12 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
+    "test": "vitest run --config vitest.config.ts",
     "preview": "vite preview",
-    "test:e2e": "playwright test e2e/phase1.spec.ts e2e/role-smoke.spec.ts",
-    "test:e2e:002": "playwright test e2e/feature002-watch.spec.ts e2e/feature002-e2e.spec.ts",
-    "test:e2e:map-gate": "playwright test e2e/map-gate.spec.ts"
+    "test:e2e": "npm --prefix .. run db:reset:demo && playwright test e2e/phase1.spec.ts e2e/role-smoke.spec.ts",
+    "test:e2e:002": "npm --prefix .. run db:reset:demo && playwright test e2e/feature002-watch.spec.ts e2e/feature002-e2e.spec.ts",
+    "test:e2e:003": "npm --prefix .. run db:reset:demo && playwright test e2e/phase1-watch-offline.spec.ts e2e/phase2-watch-guidance.spec.ts e2e/phase3-hotel-handover-wipe.spec.ts e2e/watch-offline-network-audit.spec.ts",
+    "test:e2e:map-gate": "npm --prefix .. run db:reset:demo && playwright test e2e/map-gate.spec.ts"
   },
   "dependencies": {
     "@fontsource/ibm-plex-sans-arabic": "^5.3.1",

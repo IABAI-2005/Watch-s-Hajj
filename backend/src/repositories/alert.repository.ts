@@ -27,6 +27,8 @@ export interface AlertRow {
   fallback_to_tier2_reason: string | null;
   last_lat: number | null;
   last_lon: number | null;
+  device_pressed_at_ms: number | null;
+  is_late_sos: number;
 }
 
 export class AlertRepository {
@@ -70,6 +72,8 @@ export class AlertRepository {
     lat: number | null;
     lon: number | null;
     simNowMs: number;
+    devicePressedAtMs?: number | null;
+    isLateSos?: boolean;
   }): AlertRow {
     const id = `ALT-${crypto.randomUUID().slice(0, 8)}`;
     this.db
@@ -77,8 +81,8 @@ export class AlertRepository {
         INSERT INTO alerts (
           id, type, status, watch_id, assignment_id, pilgrim_id, hotel_id, group_id,
           tier1_routing_mode, owner_user_id, owner_role, opened_sim_ms,
-          fallback_to_tier2_reason, last_lat, last_lon
-        ) VALUES (?, ?, 'active', ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?, ?, ?)
+          fallback_to_tier2_reason, last_lat, last_lon, device_pressed_at_ms, is_late_sos
+        ) VALUES (?, ?, 'active', ?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?, ?, ?, ?, ?)
       `)
       .run(
         id,
@@ -92,7 +96,9 @@ export class AlertRepository {
         input.simNowMs,
         input.fallbackReason,
         input.lat,
-        input.lon
+        input.lon,
+        input.devicePressedAtMs ?? null,
+        input.isLateSos ? 1 : 0
       );
     return this.findById(id)!;
   }

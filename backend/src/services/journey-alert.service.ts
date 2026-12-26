@@ -13,10 +13,13 @@ import {
   JourneyAlertRepository,
   type JourneyAlertRow,
   type JourneyAlertType,
-  type JourneyDispositionKind
+  type JourneyDispositionKind,
+  type JourneyTier1RoutingMode,
+  type PresetHelpType
 } from '../repositories/journey-alert.repository.ts';
 import type { AuditService } from './audit.service.ts';
 import type { SseBroadcaster } from './sse.ts';
+import { resolveTier1Routing } from './tier1-routing.ts';
 
 const VALID_DISPOSITIONS = new Set<JourneyDispositionKind>([
   'resolved_with_assistance',
@@ -61,31 +64,84 @@ export class JourneyAlertService {
     compactSummaryEn: string;
     compactSummaryAr: string;
     simNowMs: number;
+    presetHelpType?: PresetHelpType | null;
+    recordedAtMs?: number | null;
+    escalationTimeoutMinutes?: number | null;
   }): JourneyAlertRow {
     const id = `JA-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
-    const alert = this.repo.create({ id, ...input, openedSimMs: input.simNowMs });
+    let tier1RoutingMode: JourneyTier1RoutingMode | null = null;
+    let eligibleHotelSse = input.hotelViewActive === 1;
+    let escalationTimeoutMinutes = input.escalationTimeoutMinutes ?? null;
+    let eventNote = `Opened ${input.type} via Field IoT Channel`;
+
+    if (input.presetHelpType) {
+      const routing = resolveTier1Routing(
+        this.db,
+        'preset_help',
+        input.hotelId,
+        input.groupId,
+        input.hotelViewActive
+      );
+      tier1RoutingMode = routing.mode;
+      escalationTimeoutMinutes = input.escalationTimeoutMinutes ?? 5;
+      eligibleHotelSse =
+        input.hotelViewActive === 1 && routing.eligibleRoles.includes('hotel_operations_staff');
+      eventNote = routing.fallbackReason
+        ? `Opened preset help ${input.presetHelpType} (${routing.mode}; ${routing.fallbackReason})`
+        : `Opened preset help ${input.presetHelpType} (${routing.mode})`;
+
+      if (routing.mode === 'tier2_fallback') {
+        this.audit.log({
+          actorUserId: null,
+          actorRole: 'watch_device',
+          actorHotelId: input.hotelId,
+          action: 'preset_help_tier2_fallback',
+          targetType: 'journey_alerts',
+          targetId: id,
+          outcome: 'allowed',
+          simTimestampMs: input.simNowMs,
+          metadata: {
+            watchId: input.watchId,
+            presetHelpType: input.presetHelpType,
+            reason: routing.fallbackReason
+          }
+        });
+      }
+    }
+
+    const alert = this.repo.create({
+      id,
+      ...input,
+      openedSimMs: input.simNowMs,
+      presetHelpType: input.presetHelpType ?? null,
+      recordedAtMs: input.recordedAtMs ?? null,
+      escalationTimeoutMinutes,
+      tier1RoutingMode
+    });
     this.repo.appendEvent({
       alertId: id,
       eventType: 'opened',
-      note: `Opened ${input.type} via Field IoT Channel`,
+      note: eventNote,
       simNowMs: input.simNowMs
     });
     this.sse.broadcast(
       'journey_alert_updated',
       { alert },
-      { hotelId: alert.hotel_view_active === 1 ? alert.hotel_id : null, groupId: alert.group_id }
+      { hotelId: eligibleHotelSse ? alert.hotel_id : null, groupId: alert.group_id }
     );
     return alert;
   }
 
   /**
-   * Q2 Option C escalation evaluator (driven strictly by shared SimulationClock):
-   * - `guide_referral`: SINGLE automatic escalation to OPS after configurable timeout (default 10 min).
-   *   Zero SOS-style 2-min repeat re-flagging!
+   * Escalation evaluator (driven strictly by shared SimulationClock from opened_sim_ms):
+   * - `guide_referral` with `preset_help_type` (`D-055`): SINGLE automatic escalation to OPS
+   *   after `escalation_timeout_minutes` (default 5 min). Zero SOS-style 2-min repeat re-flagging!
+   * - Non-preset `guide_referral` (Q2 Option C): SINGLE automatic escalation to OPS after
+   *   configurable `guide_referral_escalation_minutes` (default 10 min).
    * - `ritual_sequence_conflict`: NEVER auto-escalates (manual escalation or handoff only).
    */
   evaluateEscalations(simNowMs: number): void {
-    const escalationMs = this.settingMs('guide_referral_escalation_minutes', 10);
+    const defaultEscalationMs = this.settingMs('guide_referral_escalation_minutes', 10);
     const unacked = this.db
       .prepare(`
         SELECT * FROM journey_alerts
@@ -94,22 +150,31 @@ export class JourneyAlertService {
       .all() as unknown as JourneyAlertRow[];
 
     for (const a of unacked) {
-      if (simNowMs - a.opened_sim_ms >= escalationMs) {
+      const rowTimeoutMs =
+        a.escalation_timeout_minutes != null
+          ? a.escalation_timeout_minutes * 60_000
+          : defaultEscalationMs;
+      if (simNowMs - a.opened_sim_ms >= rowTimeoutMs) {
         this.db
           .prepare("UPDATE journey_alerts SET status = 'escalated', escalated_sim_ms = ? WHERE id = ?")
           .run(simNowMs, a.id);
         this.repo.appendEvent({
           alertId: a.id,
           eventType: 'auto_escalated_tier2',
-          note: `Single auto-escalation to OPS after ${escalationMs / 60_000} min unacknowledged`,
+          note: `Single auto-escalation to OPS after ${rowTimeoutMs / 60_000} min unacknowledged`,
           simNowMs
         });
         const updated = this.repo.findById(a.id);
         if (updated) {
+          const notifyHotel =
+            updated.hotel_view_active === 1 &&
+            (updated.tier1_routing_mode === null ||
+              updated.tier1_routing_mode === 'hotel_only' ||
+              updated.tier1_routing_mode === 'co_tier1');
           this.sse.broadcast(
             'journey_alert_updated',
             { alert: updated },
-            { hotelId: updated.hotel_view_active === 1 ? updated.hotel_id : null, groupId: updated.group_id }
+            { hotelId: notifyHotel ? updated.hotel_id : null, groupId: updated.group_id }
           );
         }
       }

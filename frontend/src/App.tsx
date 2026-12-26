@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback, lazy, Suspense } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Activity, Building2, LogOut, Moon, RotateCcw, Shield, ShieldAlert, Sun, Watch } from 'lucide-react';
+import { Activity, Building2, ClipboardCheck, LogOut, Moon, RotateCcw, Shield, ShieldAlert, Sun, Watch } from 'lucide-react';
 import { apiFetch, type AuthUser } from './api/client.ts';
 import { useEventStream } from './api/useEventStream.ts';
 import { BASE_PATH, stripBase, withBase } from './basePath.ts';
@@ -13,9 +13,10 @@ const VirtualWatchPage = lazy(() => import('./pages/VirtualWatchPage.tsx').then(
 const SimulatorPage = lazy(() => import('./pages/SimulatorPage.tsx').then((module) => ({ default: module.SimulatorPage })));
 const MinistryDashboard = lazy(() => import('./pages/MinistryDashboard.tsx').then((module) => ({ default: module.MinistryDashboard })));
 const HotelDashboard = lazy(() => import('./pages/HotelDashboard.tsx').then((module) => ({ default: module.HotelDashboard })));
+const HandoverScreen = lazy(() => import('./pages/HandoverScreen.tsx').then((module) => ({ default: module.HandoverScreen })));
 const PilgrimPage = lazy(() => import('./pages/PilgrimPage.tsx').then((module) => ({ default: module.PilgrimPage })));
 
-type RoutePath = '/login' | '/watch' | '/simulator' | '/ministry' | '/hotel';
+type RoutePath = '/login' | '/watch' | '/simulator' | '/ministry' | '/hotel' | '/handover';
 type NavItem = { path: RoutePath; label: string; icon: typeof Shield };
 
 function defaultRouteFor(user: AuthUser): RoutePath {
@@ -25,7 +26,7 @@ function defaultRouteFor(user: AuthUser): RoutePath {
 
 function getCurrentPath(): RoutePath {
   const p = stripBase(window.location.pathname);
-  if (p === '/watch' || p === '/simulator' || p === '/ministry' || p === '/hotel') return p;
+  if (p === '/watch' || p === '/simulator' || p === '/ministry' || p === '/hotel' || p === '/handover') return p;
   return '/login';
 }
 
@@ -156,8 +157,10 @@ function OperatorApp() {
 
   const isHotel = user.role === 'hotel_inventory_staff' || user.role === 'hotel_operations_staff';
   const canSim = user.role === 'operations_room_operator' || user.role === 'system_admin';
+  const canHandover = isHotel || canSim;
   const navItems: NavItem[] = [
     ...(isHotel ? [{ path: '/hotel' as const, label: t('nav.hotel'), icon: Building2 }] : [{ path: '/ministry' as const, label: t('nav.ministry'), icon: Shield }]),
+    ...(canHandover ? [{ path: '/handover' as const, label: t('handover.navLabel'), icon: ClipboardCheck }] : []),
     ...(canSim
       ? [
           { path: '/watch' as const, label: t('nav.watch'), icon: Watch },
@@ -254,11 +257,13 @@ function OperatorApp() {
             {route === '/watch' && canSim && <VirtualWatchPage clock={clock} resetSignal={resetSignal} />}
             {route === '/simulator' && canSim && <SimulatorPage />}
             {route === '/hotel' && isHotel && <HotelDashboard user={user} />}
+            {route === '/handover' && canHandover && <HandoverScreen user={user} />}
             {route === '/ministry' && !isHotel && <MinistryDashboard user={user} />}
             {!(
               (route === '/watch' && canSim) ||
               (route === '/simulator' && canSim) ||
               (route === '/hotel' && isHotel) ||
+              (route === '/handover' && canHandover) ||
               (route === '/ministry' && !isHotel)
             ) && (
               <section

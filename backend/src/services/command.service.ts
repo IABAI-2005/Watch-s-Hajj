@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import type { LoRaPayload, UplinkResponse, WatchCommand, WaypointRoute } from '@spw/watch-core';
 import { withImmediateTransaction, type SqliteDb } from '../db/client.ts';
 import { Errors } from '../http/errors.ts';
@@ -212,10 +213,13 @@ export class CommandService {
         latestRouteVersion = r?.version ?? null;
       }
 
+      const receivedAtMs = Date.now();
       response = {
         accepted: true,
         deduplicated: !inserted.inserted,
         stateEpoch: watch.state_epoch,
+        receivedAtMs,
+        ackId: `ACK-${crypto.randomUUID().slice(0, 8)}`,
         pendingCommands,
         serverSyncHints: { latestRouteVersion }
       };

@@ -24,10 +24,22 @@ interface MapStatus {
 
 let pmtilesProtocolRegistered = false;
 
-export function OfflineMapView({ watches, route = [] }: { watches: WatchItem[]; route?: LatLon[] }) {
+export function OfflineMapView({
+  watches,
+  route = [],
+  onMapClick,
+  heightClass = 'h-80'
+}: {
+  watches: WatchItem[];
+  route?: LatLon[];
+  onMapClick?: (point: LatLon) => void;
+  heightClass?: string;
+}) {
   const { t } = useTranslation();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
+  const onMapClickRef = useRef(onMapClick);
+  onMapClickRef.current = onMapClick;
   const [status, setStatus] = useState<MapStatus | null>(null);
   const [outsideBounds, setOutsideBounds] = useState(false);
 
@@ -63,6 +75,15 @@ export function OfflineMapView({ watches, route = [] }: { watches: WatchItem[]; 
     });
 
     map.addControl(new maplibregl.NavigationControl(), 'top-left');
+    if (onMapClickRef.current) {
+      map.getCanvas().style.cursor = 'crosshair';
+    }
+    map.on('click', (e) => {
+      onMapClickRef.current?.({
+        lat: Number(e.lngLat.lat.toFixed(6)),
+        lon: Number(e.lngLat.lng.toFixed(6))
+      });
+    });
     map.on('moveend', () => {
       if (!status.bounds) return;
       const c = map.getCenter();
@@ -130,6 +151,28 @@ export function OfflineMapView({ watches, route = [] }: { watches: WatchItem[]; 
           paint: { 'line-color': '#0f5145', 'line-width': 4, 'line-opacity': 0.92 }
         });
       }
+      const routePointFeatures = route.map((point, idx) => ({
+        type: 'Feature' as const,
+        properties: { index: idx + 1 },
+        geometry: { type: 'Point' as const, coordinates: [point.lon, point.lat] }
+      }));
+      const routePointData = { type: 'FeatureCollection' as const, features: routePointFeatures };
+      const routePointSource = map.getSource('spw-active-route-points') as maplibregl.GeoJSONSource | undefined;
+      if (routePointSource) routePointSource.setData(routePointData);
+      else {
+        map.addSource('spw-active-route-points', { type: 'geojson', data: routePointData });
+        map.addLayer({
+          id: 'spw-active-route-points-layer',
+          type: 'circle',
+          source: 'spw-active-route-points',
+          paint: {
+            'circle-radius': 6,
+            'circle-color': '#1d4ed8',
+            'circle-stroke-width': 2,
+            'circle-stroke-color': '#ffffff'
+          }
+        });
+      }
       if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches && animationFrame === null) {
         const pulseLocation = (timestamp: number) => {
           if (cancelled || !map.getLayer('spw-watches-layer')) return;
@@ -193,7 +236,7 @@ export function OfflineMapView({ watches, route = [] }: { watches: WatchItem[]; 
 
   return (
     <div className="relative overflow-hidden rounded-xl border border-slate-200 bg-white">
-      <div ref={containerRef} data-testid="offline-map-canvas" data-route-waypoints={route.length} className="h-80 w-full" />
+      <div ref={containerRef} data-testid="offline-map-canvas" data-route-waypoints={route.length} className={`${heightClass} w-full`} />
       {outsideBounds && (
         <div className="absolute start-3 top-3 rounded bg-amber-600 px-2.5 py-1 text-xs font-semibold text-white">
           {t('map.outsideCoverage')}

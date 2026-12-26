@@ -3,9 +3,12 @@ import { createRoot } from 'react-dom/client';
 import './index.css';
 import './i18n/index.ts';
 import { App } from './App.tsx';
+import { registerWatchServiceWorker } from './registerServiceWorker.ts';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <App />
   </StrictMode>
 );
+
+void registerWatchServiceWorker();

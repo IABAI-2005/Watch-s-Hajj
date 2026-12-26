@@ -14,6 +14,8 @@ export interface JourneyAlertItem {
   compact_summary_en: string;
   compact_summary_ar: string;
   opened_sim_ms: number;
+  preset_help_type?: 'pilgrim_lost' | 'pilgrim_exhausted' | 'pilgrim_need_help' | null;
+  tier1_routing_mode?: string | null;
 }
 
 export function JourneyAlertQueue({
@@ -64,6 +66,19 @@ export function JourneyAlertQueue({
                     {a.type}
                   </span>
                   <span className="rounded bg-slate-200 px-1.5 py-0.5 text-slate-700">{a.status}</span>
+                  {a.preset_help_type && (
+                    <span
+                      data-testid={`preset-help-badge-${a.id}`}
+                      className="rounded bg-amber-100 px-1.5 py-0.5 font-semibold text-amber-900"
+                    >
+                      {a.preset_help_type}
+                    </span>
+                  )}
+                  {a.tier1_routing_mode && (
+                    <span className="rounded bg-slate-100 px-1.5 py-0.5 text-slate-600">
+                      [{a.tier1_routing_mode}]
+                    </span>
+                  )}
                   <span className="text-slate-500">{a.watch_id}</span>
                 </div>
                 <p className="text-slate-800">{isAr ? a.compact_summary_ar : a.compact_summary_en}</p>

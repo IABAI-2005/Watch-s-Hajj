@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { Errors } from '../http/errors.ts';
 import type { AppContext } from '../context.ts';
 
@@ -19,8 +19,16 @@ function safeResolve(baseDir: string, rel: string): string | null {
 export function registerMapRoutes(app: FastifyInstance, ctx: AppContext): void {
   const mapDir = ctx.config.mapDataDir;
 
+  const requireMapAccess = (request: FastifyRequest) => {
+    const user = ctx.tryAuth(request);
+    if (user) return;
+    const watchSession = ctx.tryWatchSession(request);
+    if (watchSession) return;
+    throw Errors.unauthorized();
+  };
+
   app.get('/api/v1/map/status', async (request) => {
-    ctx.requireAuth(request);
+    requireMapAccess(request);
     const manifestPath = path.join(mapDir, 'manifest.json');
     const pmtilesPath = path.join(mapDir, 'makkah.pmtiles');
     const installed = fs.existsSync(pmtilesPath) && fs.existsSync(manifestPath);
@@ -46,14 +54,14 @@ export function registerMapRoutes(app: FastifyInstance, ctx: AppContext): void {
   });
 
   app.get('/api/v1/map/style.json', async (request, reply) => {
-    ctx.requireAuth(request);
+    requireMapAccess(request);
     const p = path.join(mapDir, 'style.json');
     if (!fs.existsSync(p)) throw Errors.notFound('Offline map style.json not installed', 'ملف نمط الخريطة غير مثبت');
     reply.type('application/json').send(fs.readFileSync(p, 'utf8'));
   });
 
   app.get('/api/v1/map/makkah.pmtiles', async (request, reply) => {
-    ctx.requireAuth(request);
+    requireMapAccess(request);
     const p = path.join(mapDir, 'makkah.pmtiles');
     if (!fs.existsSync(p)) throw Errors.notFound('Offline makkah.pmtiles not installed', 'ملف الخريطة غير مثبت');
     const stat = fs.statSync(p);
@@ -85,7 +93,7 @@ export function registerMapRoutes(app: FastifyInstance, ctx: AppContext): void {
   });
 
   app.get('/api/v1/map/glyphs/:fontstack/:range', async (request, reply) => {
-    ctx.requireAuth(request);
+    requireMapAccess(request);
     const { fontstack, range } = request.params as { fontstack: string; range: string };
     const full = safeResolve(path.join(mapDir, 'glyphs'), path.join(fontstack, range));
     if (!full || !fs.existsSync(full)) throw Errors.notFound('Glyph range not found', 'الخط غير موجود');
@@ -93,7 +101,7 @@ export function registerMapRoutes(app: FastifyInstance, ctx: AppContext): void {
   });
 
   app.get('/api/v1/map/sprites/*', async (request, reply) => {
-    ctx.requireAuth(request);
+    requireMapAccess(request);
     const wildcard = (request.params as { '*': string })['*'] || '';
     const full = safeResolve(path.join(mapDir, 'sprites'), wildcard);
     if (!full || !fs.existsSync(full)) throw Errors.notFound('Sprite asset not found', 'أيقونة الخريطة غير موجودة');
@@ -102,7 +110,7 @@ export function registerMapRoutes(app: FastifyInstance, ctx: AppContext): void {
   });
 
   app.get('/api/v1/map/rtl-text.js', async (request, reply) => {
-    ctx.requireAuth(request);
+    requireMapAccess(request);
     const p = path.join(mapDir, 'rtl-text.js');
     if (!fs.existsSync(p)) throw Errors.notFound('rtl-text.js not found', 'ملف عرض العربية غير مثبت');
     reply.type('application/javascript').send(fs.readFileSync(p, 'utf8'));

@@ -119,17 +119,24 @@ export type QuickInteractionKey =
   | 'not_sure'
   | 'need_help';
 
+export type PresetHelpEventType = 'pilgrim_lost' | 'pilgrim_exhausted' | 'pilgrim_need_help';
+export type PresetMessageEventType = PresetHelpEventType | 'pilgrim_finished';
+
 export interface FieldIoTPacket {
   watchId: string;
   clientEventId: string;
   stateEpoch: number;
   simTimestampMs: number;
+  recordedAtMs?: number;
+  gpsTimestampMs?: number | null;
+  queuedOffline?: boolean;
   eventType:
     | 'stage_summary'
     | 'guide_referral'
     | 'ritual_sequence_conflict'
     | 'confirmation_reversal_notice'
-    | 'operational_sync_ack';
+    | 'operational_sync_ack'
+    | PresetMessageEventType;
   compactPayload: {
     journeyId?: string;
     pathwayType?: PathwayType;

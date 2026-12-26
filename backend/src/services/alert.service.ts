@@ -11,15 +11,7 @@ import { NotificationRepository } from '../repositories/notification.repository.
 import type { AuditService } from './audit.service.ts';
 import type { CommandService, TelemetryEventHookInput } from './command.service.ts';
 import type { SseBroadcaster } from './sse.ts';
-
-interface HotelRoutingInfo {
-  id: string;
-  tier1_routing_mode: 'supervisor_only' | 'hotel_only' | 'co_tier1';
-  cap_device_health: number;
-  cap_route_compliance_off_route: number;
-  cap_sos_awareness_readonly: number;
-  cap_sos_response: number;
-}
+import { resolveTier1Routing } from './tier1-routing.ts';
 
 export class AlertService {
   private readonly db: SqliteDb;
@@ -62,71 +54,7 @@ export class AlertService {
     hotelId: string | null,
     groupId: string
   ): { mode: Tier1RoutingMode; fallbackReason: string | null; eligibleRoles: string[] } {
-    const groupRow = this.db
-      .prepare('SELECT tier1_routing_mode FROM pilgrim_groups WHERE id = ?')
-      .get(groupId) as { tier1_routing_mode: 'supervisor_only' | 'hotel_only' | 'co_tier1' | null } | undefined;
-
-    const hotelRow = hotelId
-      ? (this.db
-          .prepare(`
-            SELECT id, tier1_routing_mode, cap_device_health, cap_route_compliance_off_route,
-                   cap_sos_awareness_readonly, cap_sos_response
-            FROM hotels WHERE id = ?
-          `)
-          .get(hotelId) as HotelRoutingInfo | undefined)
-      : undefined;
-
-    const configuredMode =
-      groupRow?.tier1_routing_mode ??
-      hotelRow?.tier1_routing_mode ??
-      'supervisor_only';
-
-    const hasActiveSupervisor = Boolean(
-      this.db
-        .prepare(`
-          SELECT u.id FROM users u
-          JOIN user_group_assignments uga ON uga.user_id = u.id
-          WHERE u.role = 'group_supervisor' AND u.is_active = 1 AND uga.group_id = ?
-          LIMIT 1
-        `)
-        .get(groupId)
-    );
-
-    const hotelEligible = Boolean(
-      hotelRow &&
-        (type === 'sos' ? hotelRow.cap_sos_response === 1 : hotelRow.cap_route_compliance_off_route === 1)
-    );
-
-    const eligibleRoles: string[] = [];
-    if (configuredMode === 'supervisor_only') {
-      if (hasActiveSupervisor) eligibleRoles.push('group_supervisor');
-    } else if (configuredMode === 'hotel_only') {
-      if (hotelEligible) eligibleRoles.push('hotel_operations_staff');
-    } else if (configuredMode === 'co_tier1') {
-      if (hasActiveSupervisor) eligibleRoles.push('group_supervisor');
-      if (hotelEligible) eligibleRoles.push('hotel_operations_staff');
-    }
-
-    if (eligibleRoles.length === 0) {
-      return {
-        mode: 'tier2_fallback',
-        fallbackReason:
-          type === 'off_route'
-            ? 'no_eligible_tier1_for_off_route'
-            : 'no_eligible_tier1_for_sos',
-        eligibleRoles: ['operations_room_operator']
-      };
-    }
-
-    if (configuredMode === 'co_tier1' && eligibleRoles.length === 1) {
-      return {
-        mode: eligibleRoles[0] === 'group_supervisor' ? 'supervisor_only' : 'hotel_only',
-        fallbackReason: 'partial_co_tier1_per_alert_eligibility_d035',
-        eligibleRoles
-      };
-    }
-
-    return { mode: configuredMode, fallbackReason: null, eligibleRoles };
+    return resolveTier1Routing(this.db, type, hotelId, groupId, 1);
   }
 
   private dispatchSimulatedNotifications(
@@ -170,6 +98,16 @@ export class AlertService {
     }
 
     if (payload.eventType === 'sos') {
+      const devicePressedAtMs =
+        typeof payload.recordedAtMs === 'number' && Number.isFinite(payload.recordedAtMs)
+          ? payload.recordedAtMs
+          : null;
+      // H2: Late-SOS detection compares SERVER WALL CLOCK Date.now() vs device wall clock recordedAtMs
+      // (or queuedOffline === true). Escalation timers remain strictly on opened_sim_ms (simulation clock).
+      const isLateSos = Boolean(
+        payload.queuedOffline === true ||
+          (devicePressedAtMs !== null && Date.now() - devicePressedAtMs > 60_000)
+      );
       this.openOrAppendAlert('sos', {
         watchId,
         assignmentId,
@@ -178,7 +116,9 @@ export class AlertService {
         groupId,
         lat: payload.lat,
         lon: payload.lon,
-        simNowMs: payload.simTimestampMs
+        simNowMs: payload.simTimestampMs,
+        devicePressedAtMs,
+        isLateSos
       });
     } else if (payload.eventType === 'off_route') {
       this.openOrAppendAlert('off_route', {
@@ -229,6 +169,8 @@ export class AlertService {
       lat: number | null;
       lon: number | null;
       simNowMs: number;
+      devicePressedAtMs?: number | null;
+      isLateSos?: boolean;
     }
   ): AlertRow {
     let emitted!: AlertRow;
@@ -284,7 +226,9 @@ export class AlertService {
         fallbackReason,
         lat: input.lat,
         lon: input.lon,
-        simNowMs: input.simNowMs
+        simNowMs: input.simNowMs,
+        devicePressedAtMs: input.devicePressedAtMs,
+        isLateSos: input.isLateSos
       });
 
       this.alertRepo.appendEvent({

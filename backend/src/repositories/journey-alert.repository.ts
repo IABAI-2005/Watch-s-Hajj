@@ -3,6 +3,8 @@ import type { SqliteDb } from '../db/client.ts';
 export type JourneyAlertType = 'guide_referral' | 'ritual_sequence_conflict';
 export type JourneyAlertStatus = 'active' | 'acknowledged' | 'escalated' | 'disposed';
 export type JourneyDispositionKind = 'resolved_with_assistance' | 'handed_over' | 'unresolved_escalated';
+export type PresetHelpType = 'pilgrim_lost' | 'pilgrim_exhausted' | 'pilgrim_need_help';
+export type JourneyTier1RoutingMode = 'supervisor_only' | 'hotel_only' | 'co_tier1' | 'tier2_fallback';
 
 export interface JourneyAlertRow {
   id: string;
@@ -22,6 +24,10 @@ export interface JourneyAlertRow {
   acknowledged_sim_ms: number | null;
   escalated_sim_ms: number | null;
   closed_sim_ms: number | null;
+  preset_help_type: PresetHelpType | null;
+  recorded_at_ms: number | null;
+  escalation_timeout_minutes: number | null;
+  tier1_routing_mode: JourneyTier1RoutingMode | null;
 }
 
 export class JourneyAlertRepository {
@@ -49,13 +55,18 @@ export class JourneyAlertRepository {
     compactSummaryEn: string;
     compactSummaryAr: string;
     openedSimMs: number;
+    presetHelpType?: PresetHelpType | null;
+    recordedAtMs?: number | null;
+    escalationTimeoutMinutes?: number | null;
+    tier1RoutingMode?: JourneyTier1RoutingMode | null;
   }): JourneyAlertRow {
     this.db
       .prepare(`
         INSERT INTO journey_alerts (
           id, type, status, watch_id, journey_id, pilgrim_id, hotel_id, hotel_view_active,
-          group_id, compact_summary_en, compact_summary_ar, opened_sim_ms
-        ) VALUES (?, ?, 'active', ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          group_id, compact_summary_en, compact_summary_ar, opened_sim_ms,
+          preset_help_type, recorded_at_ms, escalation_timeout_minutes, tier1_routing_mode
+        ) VALUES (?, ?, 'active', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `)
       .run(
         input.id,
@@ -68,7 +79,15 @@ export class JourneyAlertRepository {
         input.groupId,
         input.compactSummaryEn,
         input.compactSummaryAr,
-        input.openedSimMs
+        input.openedSimMs,
+        input.presetHelpType ?? null,
+        typeof input.recordedAtMs === 'number' && Number.isFinite(input.recordedAtMs)
+          ? input.recordedAtMs
+          : null,
+        typeof input.escalationTimeoutMinutes === 'number' && Number.isFinite(input.escalationTimeoutMinutes)
+          ? input.escalationTimeoutMinutes
+          : null,
+        input.tier1RoutingMode ?? null
       );
     return this.findById(input.id)!;
   }
