@@ -60,7 +60,8 @@ jobs:
           export NODE_ENV=production
           export DB_PATH=data/demo/spw-demo.sqlite
           export MAP_DATA_DIR=data/map
-          # Throwaway per-run demo secrets (never committed, never reused).
+          # Throwaway per-run demo secrets (never committed, never published, never reused).
+          export DEMO_PASSWORD="$(openssl rand -hex 24)"
           export JWT_SECRET="$(openssl rand -hex 32)"
           export FIELD_ENC_KEY_BASE64="$(openssl rand -base64 32)"
           export GEMINI_API_KEY=""
@@ -120,7 +121,8 @@ jobs:
           **Full-stack app is live:** $URL
 
           - Real Fastify API + SQLite + built frontend + offline map, running on GitHub Actions for this workflow run only (expires when the job ends, max ~6h).
-          - Demo accounts: ops, admin, viewer, supervisor1, his_inv, hos_mon, hos_sos — password: ismail1*
+          - Demo accounts: ops, admin, viewer, supervisor1, his_inv, hos_mon, hos_sos.
+          - Password: generated fresh on the runner for this run and not published. Use the static GitHub Pages demo for no-setup browsing, or run the real stack locally/Codespaces with your own local \`.env\` \`DEMO_PASSWORD\`.
           - Workflow run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}
           EOF
           )"

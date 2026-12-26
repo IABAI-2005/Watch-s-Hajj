@@ -49,6 +49,7 @@ import { JourneyAlertService } from './services/journey-alert.service.ts';
 import { FieldIoTService } from './services/field-iot.service.ts';
 import { WatchAccessService, type WatchSessionActor } from './services/watch-access.service.ts';
 import { HotelPackageService } from './services/hotel-package.service.ts';
+import { createAuthFailureRateLimiter } from './http/rate-limit.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -94,6 +95,8 @@ export async function buildApp(
   };
 
   const watchAccessService = new WatchAccessService(db, auditService);
+  const loginRateLimiter = createAuthFailureRateLimiter();
+  const sessionRateLimiter = createAuthFailureRateLimiter();
 
   const tryWatchSession = (request: FastifyRequest): WatchSessionActor | null => {
     const token = request.cookies?.[WATCH_SESSION_COOKIE_NAME];
@@ -202,7 +205,7 @@ export async function buildApp(
     });
   });
 
-  registerAuthRoutes(app, ctx);
+  registerAuthRoutes(app, ctx, loginRateLimiter);
   registerClockRoutes(app, ctx);
 
   // Wire full Phase 1 modular domain services & routes when caller doesn't supply custom overrides
@@ -237,7 +240,7 @@ export async function buildApp(
     registerJourneyRoutes(app, ctx, commandService);
     registerFieldIoTRoutes(app, ctx, fieldIoTService);
     registerJourneyAlertRoutes(app, ctx, journeyAlertService);
-    registerPilgrimAccessRoutes(app, ctx, watchAccessService);
+    registerPilgrimAccessRoutes(app, ctx, watchAccessService, sessionRateLimiter);
     registerHotelPackageRoutes(app, ctx, hotelPackageService);
   } else {
     for (const reg of options.registerExtraRoutes) {

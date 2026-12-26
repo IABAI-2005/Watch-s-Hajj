@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { signInWithDemoPassword } from './demo-auth';
 
 /**
  * SC-008 Real Offline Map Gate (npm run test:e2e:map-gate).
@@ -21,7 +22,7 @@ test('SC-008 Offline Makkah & Holy Sites map gate (zero external requests, Range
   });
 
   await page.goto('/');
-  await page.getByRole('button', { name: /Sign In|دخول/i }).click();
+  await signInWithDemoPassword(page);
   await page.waitForURL(/\/(ministry|hotel|watch)$/);
 
   const status = await page.evaluate(async () => {

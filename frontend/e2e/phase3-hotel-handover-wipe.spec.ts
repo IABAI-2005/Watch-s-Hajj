@@ -1,10 +1,11 @@
 import { test, expect } from '@playwright/test';
+import { signInWithDemoPassword } from './demo-auth';
 
 async function signInAs(page: import('@playwright/test').Page, labelPattern: RegExp) {
   await page.goto('/');
   await page.getByTestId('demo-account-disclosure').locator('summary').click();
   await page.getByRole('button', { name: labelPattern }).click();
-  await page.getByRole('button', { name: /Sign In/i }).click();
+  await signInWithDemoPassword(page);
   await expect(page.getByTestId('sim-clock-bar')).toBeVisible();
 }
 

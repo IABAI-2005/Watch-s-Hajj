@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { signInWithDemoPassword } from './demo-auth';
 
 test('Arabic speech uses an Arabic voice and speaks ritual guidance', async ({ page }) => {
   await page.addInitScript(() => {
@@ -31,7 +32,7 @@ test('Arabic speech uses an Arabic voice and speaks ritual guidance', async ({ p
     });
   });
   await page.goto('/');
-  await page.getByRole('button', { name: /Sign In/i }).click();
+  await signInWithDemoPassword(page);
   await page.getByRole('button', { name: /Virtual Watch/i }).click();
   await page.getByTestId('watch-speak-guidance').click();
   await expect.poll(() => page.evaluate(() => (window as typeof window & { __spwSpoken: unknown[] }).__spwSpoken.length)).toBe(1);
@@ -73,7 +74,7 @@ test('falls back to an English voice and English guidance when Arabic speech is 
     });
   });
   await page.goto('/');
-  await page.getByRole('button', { name: /Sign In/i }).click();
+  await signInWithDemoPassword(page);
   await page.getByRole('button', { name: /Virtual Watch/i }).click();
   await page.getByTestId('watch-speak-guidance').click();
   await expect.poll(() => page.evaluate(() => (window as typeof window & { __spwSpoken: unknown[] }).__spwSpoken.length)).toBe(1);
@@ -102,7 +103,7 @@ test('Feature 002 US3: Offline Virtual Watch — simple primary default, on-dema
   });
 
   await page.goto('/');
-  await page.getByRole('button', { name: /Sign In/i }).click();
+  await signInWithDemoPassword(page);
   await expect(page.getByTestId('sim-clock-bar')).toBeVisible();
   await page.getByRole('button', { name: /Virtual Watch/i }).click();
 

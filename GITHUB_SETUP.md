@@ -62,9 +62,9 @@ The repo ships `.github/workflows/deploy-pages.yml`. Every push to `main` builds
 3. Wait for the workflow to finish, then open the public URL on **any device**:
    `https://iabai-2005.github.io/Watch-s-Hajj/`
 
-> ℹ️ In this mode there is no remote server. The browser loads a bundled synthetic demo backend (`frontend/src/static/demoBackend.ts` + `fixtures.json`) that mirrors the Fastify API contracts: demo accounts (password `ismail1*`), role-scoped dashboards, alerts, journeys, telemetry uplinks, deterministic assistant, and a ticking simulation clock. Demo changes are stored in `localStorage`; **Reset demo data** restores the seed. Offline map tiles are not bundled, so the map tab shows an honest banner while synthetic watch positions remain listed. Normal full-stack builds and e2e tests are unaffected because the static backend only activates with `VITE_STATIC_DEMO=1`.
+> ℹ️ In this mode there is no remote server. The browser loads a bundled synthetic demo backend (`frontend/src/static/demoBackend.ts` + `fixtures.json`) — a browser-only **fake demo for static hosting**, not the real system or real backend. It mirrors API contracts: demo accounts, role-scoped dashboards, alerts, journeys, telemetry uplinks, deterministic assistant, and a ticking simulation clock. The clearly labelled static fake-only password is `pages-fake-demo-only` (never accepted by the real server). Demo changes are stored in `localStorage`; **Reset demo data** restores the seed. Offline map tiles are not bundled, so the map tab shows an honest banner while synthetic watch positions remain listed. Normal full-stack builds and e2e tests are unaffected because the static backend only activates with `VITE_STATIC_DEMO=1`.
 >
-> To run the **complete real backend** publicly from GitHub: trigger the **Actions → Full-stack public demo (temporary public link)** workflow — it starts the real Fastify + SQLite server on a GitHub runner and posts a public `https://*.trycloudflare.com` link as a comment on the tracking issue (valid up to ~6 hours per run). To let **anyone run the complete project themselves** with one link, send them `https://codespaces.new/IABAI-2005/Watch-s-Hajj?quickstart=1` (free GitHub account required). Their Codespace installs, builds, and starts the real full stack on port 3000 automatically through the dev container; they just open the port 3000 preview and sign in with `ops` / `ismail1*`. A permanent custom domain still needs a Node host (Render, Railway, Fly.io, VPS, etc.).
+> To run the **complete real backend** publicly from GitHub: trigger the **Actions → Full-stack public demo (temporary public link)** workflow — it starts the real Fastify + SQLite server on a GitHub runner and posts a public `https://*.trycloudflare.com` link as a comment on the tracking issue (valid up to ~6 hours per run). Each run generates its own throwaway `DEMO_PASSWORD` on the runner and does not publish it. To let **anyone run the complete project themselves** with one link, send them `https://codespaces.new/IABAI-2005/Watch-s-Hajj?quickstart=1` (free GitHub account required). Their Codespace installs, builds, and starts the real full stack on port 3000 automatically through the dev container; they open the port 3000 preview, read the generated local password with `grep '^DEMO_PASSWORD=' .env`, and sign in as `ops`. A permanent custom domain still needs a Node host (Render, Railway, Fly.io, VPS, etc.).
 
 ---
 
@@ -84,12 +84,13 @@ The repo ships `.github/workflows/deploy-pages.yml`. Every push to `main` builds
 
 ```powershell
 # 1. Build the frontend
-npm run build   # in the frontend folder, or root if configured
+npm run build
 
-# 2. Start the backend server
+# 2. Ensure your local .env has DEMO_PASSWORD (required, 16+ chars), JWT_SECRET, FIELD_ENC_KEY_BASE64
 $env:DB_PATH='data/demo/spw-demo.sqlite'
 node backend/dist/index.js
 # Server runs at http://127.0.0.1:3000
+# Sign in with username `ops` and the DEMO_PASSWORD from your local .env
 
 # 3. Open in browser
 # http://127.0.0.1:3000

@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { signInWithDemoPassword } from './demo-auth';
 
 const accounts = [
   { label: /OPS — Ministry Operations Room/i, preview: 'Follow pilgrim movement', storyImage: 'masjid-al-haram-night.jpg', dashboard: /Ministry Dashboard/i, canReset: true, canSimulate: true },
@@ -25,7 +26,7 @@ test('all six roles open their dashboard with role-scoped navigation', async ({ 
     await expect(page.locator('.login-story')).toHaveCSS('background-image', new RegExp(account.storyImage));
     await expect(page.locator('.demo-role-photo-main')).toHaveAttribute('src', new RegExp(account.storyImage));
     await expect.poll(() => page.getByTestId('demo-role-preview').locator('img').evaluateAll((imgs) => imgs.every((img) => (img as HTMLImageElement).naturalWidth > 0))).toBe(true);
-    await page.getByRole('button', { name: /Sign In/i }).click();
+    await signInWithDemoPassword(page);
 
     await expect.poll(async () => page.evaluate(async () => (await fetch('/api/v1/auth/me', { credentials: 'same-origin' })).status)).toBe(200);
     await expect(page.getByTestId('sim-clock-bar')).toBeVisible();

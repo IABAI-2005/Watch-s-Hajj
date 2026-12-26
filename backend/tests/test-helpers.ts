@@ -1,7 +1,8 @@
 import crypto from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 import { openDatabase, applySchema } from '../src/db/client.ts';
-import { seedDatabase, DEMO_PASSWORD } from '../src/db/seed.ts';
+import { seedDatabase } from '../src/db/seed.ts';
+import { requireDemoPassword } from '../src/db/demo-password.ts';
 import type { AppConfig } from '../src/config.ts';
 import { buildApp, type RouteRegistrar } from '../src/server.ts';
 
@@ -32,7 +33,11 @@ export async function createTestApp(
   return instance;
 }
 
-export async function loginAs(app: FastifyInstance, username: string, password = DEMO_PASSWORD): Promise<string> {
+export async function loginAs(
+  app: FastifyInstance,
+  username: string,
+  password = requireDemoPassword()
+): Promise<string> {
   const res = await app.inject({
     method: 'POST',
     url: '/api/v1/auth/login',

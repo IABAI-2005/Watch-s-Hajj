@@ -5,6 +5,9 @@ export default defineConfig({
     environment: 'node',
     include: ['tests/**/*.test.ts'],
     testTimeout: 15000,
-    hookTimeout: 15000
+    hookTimeout: 15000,
+    env: {
+      DEMO_PASSWORD: 'vitest-throwaway-demo-password-2026!'
+    }
   }
 });

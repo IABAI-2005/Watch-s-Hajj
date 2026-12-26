@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { signInWithDemoPassword } from './demo-auth';
 
 test('Feature 002 E2E: RTL, HIS provisioning, HOS cap_journey_operations allowlist, ADM benchmark & external gates, and offline watch (0 external requests)', async ({ page }) => {
   const externalRequests: string[] = [];
@@ -27,7 +28,7 @@ test('Feature 002 E2E: RTL, HIS provisioning, HOS cap_journey_operations allowli
   // 2. HIS — Inventory Only: sees JourneyProvisioningPanel with draft_synthetic badge, NO monitoring/SOS/journeys tabs
   await page.getByTestId('demo-account-disclosure').locator('summary').click();
   await page.getByRole('button', { name: /HIS — Al-Noor/i }).click();
-  await page.getByRole('button', { name: /Sign In/i }).click();
+  await signInWithDemoPassword(page);
   await expect(page.getByTestId('journey-provisioning-panel')).toBeVisible();
   await expect(page.getByTestId('provisioning-approval-badge')).toBeVisible();
   await expect(page.getByTestId('hotel-tab-monitoring')).toHaveCount(0);
@@ -69,7 +70,7 @@ test('Feature 002 E2E: RTL, HIS provisioning, HOS cap_journey_operations allowli
   await page.getByRole('button', { name: /Sign Out/i }).click();
   await page.getByTestId('demo-account-disclosure').locator('summary').click();
   await page.getByRole('button', { name: /ADM — System Administrator/i }).click();
-  await page.getByRole('button', { name: /Sign In/i }).click();
+  await signInWithDemoPassword(page);
   await expect(page.getByTestId('external-gates-banner')).toBeVisible();
   await expect(page.getByTestId('external-gates-banner')).toContainText('5 / 5 OPEN / UNVERIFIED');
 
@@ -102,7 +103,7 @@ test('Feature 002 E2E: RTL, HIS provisioning, HOS cap_journey_operations allowli
     await page.getByRole('button', { name: /Sign Out/i }).click();
     await page.getByTestId('demo-account-disclosure').locator('summary').click();
     await page.getByRole('button', { name: /OPS — Ministry Operations Room/i }).click();
-    await page.getByRole('button', { name: /Sign In/i }).click();
+    await signInWithDemoPassword(page);
     await expect(page.getByRole('button', { name: /Operations room/i })).toBeVisible();
     await expect.poll(async () => page.evaluate(async () => (await fetch('/api/v1/auth/me', { credentials: 'same-origin' })).status)).toBe(200);
     const setup = await page.evaluate(async () => {
@@ -162,7 +163,7 @@ test('Feature 002 E2E: RTL, HIS provisioning, HOS cap_journey_operations allowli
     await page.getByRole('button', { name: /Sign Out/i }).click();
     await page.getByTestId('demo-account-disclosure').locator('summary').click();
     await page.getByRole('button', { name: /HOS — Al-Haramain/i }).click();
-    await page.getByRole('button', { name: /Sign In/i }).click();
+    await signInWithDemoPassword(page);
     await expect(page.getByTestId('hotel-tab-journeys')).toBeVisible();
     await page.getByTestId('hotel-tab-journeys').click();
     await expect(page.getByTestId('hos-journeys-panel')).toBeVisible();
@@ -256,7 +257,7 @@ test('Feature 002 E2E: RTL, HIS provisioning, HOS cap_journey_operations allowli
     await page.getByRole('button', { name: /Sign Out/i }).click();
     await page.getByTestId('demo-account-disclosure').locator('summary').click();
     await page.getByRole('button', { name: /OPS — Ministry Operations Room/i }).click();
-    await page.getByRole('button', { name: /Sign In/i }).click();
+    await signInWithDemoPassword(page);
     await page.getByRole('button', { name: /Virtual Watch/i }).click();
     await expect(page.getByTestId('watch-map-toggle')).toBeVisible();
     await expect(page.getByTestId('watch-ondemand-map-container')).toHaveCount(0);
@@ -270,7 +271,7 @@ test('Feature 002 E2E: RTL, HIS provisioning, HOS cap_journey_operations allowli
     if (await signOut.count()) await signOut.click();
     await page.getByTestId('demo-account-disclosure').locator('summary').click();
     await page.getByRole('button', { name: /ADM — System Administrator/i }).click();
-    await page.getByRole('button', { name: /Sign In/i }).click();
+    await signInWithDemoPassword(page);
     await page.evaluate(async () => {
       await fetch('/api/v1/hotels/H-SOS/capabilities', {
         method: 'PATCH',

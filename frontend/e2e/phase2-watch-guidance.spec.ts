@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { signInWithDemoPassword } from './demo-auth';
 
 async function issueAccessCodeForAssignedWatch(page: import('@playwright/test').Page): Promise<{
   watchId: string;
@@ -7,7 +8,7 @@ async function issueAccessCodeForAssignedWatch(page: import('@playwright/test').
   await page.goto('/');
   await page.getByTestId('demo-account-disclosure').locator('summary').click();
   await page.getByRole('button', { name: /OPS — Ministry Operations Room/i }).click();
-  await page.getByRole('button', { name: /Sign In/i }).click();
+  await signInWithDemoPassword(page);
   await expect(page.getByTestId('sim-clock-bar')).toBeVisible();
 
   const issued = await page.evaluate(async () => {
@@ -192,7 +193,7 @@ test('Feature 003 Phase 2 (Day View): manual confirmation persists ritual_progre
   await page.goto('/');
   await page.getByTestId('demo-account-disclosure').locator('summary').click();
   await page.getByRole('button', { name: /OPS — Ministry Operations Room/i }).click();
-  await page.getByRole('button', { name: /Sign In/i }).click();
+  await signInWithDemoPassword(page);
   await expect(page.getByTestId('sim-clock-bar')).toBeVisible();
 
   const provisioned = await page.evaluate(async () => {

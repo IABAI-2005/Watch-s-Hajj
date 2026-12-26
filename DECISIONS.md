@@ -620,6 +620,19 @@ This file records **confirmed decisions only**, each with its reasoning and date
 - **Never:** Never fabricate delivery, battery, position, timestamps, audio, or wipe confirmation. Browser storage is best-effort compared to hardware secure storage (`WATCH-MODE.md`).
 - **Reasoning:** Preserves truthful timing, prevents data loss during prolonged offline intervals, maintains strict RBAC boundaries, and protects reused devices on return.
 
+### D-057 — Part 1: Required Local-Only `DEMO_PASSWORD`, Legacy Password Rotation & Auth Rate Limiting
+- **Date:** 2026-12-26
+- **Status:** **Approved (implementation hardening, 2026-12-26)**
+- **Dependencies:** `D-012`, `D-028`
+- **Decision:**
+  - **No Default Password:** `DEMO_PASSWORD` is required from the local gitignored `.env` (or process environment). Server startup and demo seeding refuse a missing value, the `REPLACE_WITH_` placeholder, values shorter than 16 characters, and the old committed demo password (matched by SHA-256 fingerprint; the literal is never stored in source). `.env.example` carries only a placeholder.
+  - **Local Rotation:** A new strong password was generated into the local `.env` only and never printed/logged/committed; the demo SQLite databases were backed up locally (gitignored) and re-seeded so the old password no longer authenticates. Tests use throwaway values only.
+  - **Static Pages Fake Demo Credentials:** The GitHub Pages in-browser fake backend uses its own clearly labelled fake-only password (`pages-fake-demo-only`) shown only when the build flag `VITE_STATIC_DEMO=1` is set; normal full-stack builds prefill nothing and never contain that string. Full-stack E2E reads `DEMO_PASSWORD` from the process environment or repo-root `.env` and fills the login form explicitly.
+  - **Docs & Issue Comment Scrubbing:** `README.md`, `GITHUB_SETUP.md`, Codespaces/full-stack workflow, and existing GitHub issue comments were scrubbed of the old password. Codespaces generates a unique local `DEMO_PASSWORD` when creating `.env` and documents how to read it from `.env`; the temporary full-stack workflow generates a throwaway per-run password and never publishes it. Git history is not rewritten (no force-push), so old values remaining in historical commits are a documented manual TODO.
+  - **Auth Rate Limiting:** Failed login and `POST /api/v1/pilgrim/session` attempts are limited per client (10 failures per 5-minute sliding window, `429 RATE_LIMITED` with `Retry-After`), reset on success. `X-Forwarded-For` is trusted only when the direct peer is `127.0.0.1`; otherwise the socket address is used.
+- **Never:** Never commit `.env`, print/log the password, or reuse the old committed password.
+- **Reasoning:** Removes a publicly known default credential from the real backend without breaking the clearly fake static demo, while limiting online guessing against the public login and watch-session endpoints.
+
 ---
 
 ## Requirements Traceability to `IDEA.docx` (Active, Superseded & Deferred)

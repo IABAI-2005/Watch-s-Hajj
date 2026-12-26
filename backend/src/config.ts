@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { requireDemoPassword } from './db/demo-password.ts';
 
 export interface AppConfig {
   port: number;
@@ -35,6 +36,7 @@ function loadDotEnvIfPresent(rootDir: string): void {
 export function loadConfig(repoRoot?: string): AppConfig {
   const root = repoRoot ?? path.resolve(process.cwd(), process.cwd().endsWith('backend') ? '..' : '.');
   loadDotEnvIfPresent(root);
+  requireDemoPassword(process.env.DEMO_PASSWORD);
 
   const jwtSecret = process.env.JWT_SECRET;
   if (!jwtSecret || jwtSecret.length < 16 || jwtSecret.startsWith('REPLACE_WITH_')) {

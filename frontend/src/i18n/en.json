@@ -29,7 +29,7 @@
     "password": "Password",
     "submit": "Sign In",
     "error": "Invalid credentials",
-    "demoHint": "Select an account to fill its demo credentials.",
+    "demoHint": "Select a demo account to fill its username. Enter your local DEMO_PASSWORD to sign in.",
     "storyTitle": "One clear view of the pilgrim journey.",
     "storyBody": "Exercise virtual watches, hotel workflows, and ministry operations in a local software simulation.",
     "syntheticNotice": "Software simulation · synthetic records · no live watch connection",
@@ -68,7 +68,8 @@
         "monitoring": "Monitor hotel operations and device health",
         "emergency": "Receive and follow hotel emergency alerts"
       }
-    }
+    },
+    "staticFakeHint": "Static GitHub Pages demo only: this fake-only password is not the real app password. The real backend requires your local DEMO_PASSWORD."
   },
   "nav": {
     "watch": "Virtual Watch",

@@ -7,6 +7,7 @@ export type ErrorCode =
   | 'CONFLICT_APPROVAL_GATE'
   | 'CONFLICT_STALE_EPOCH'
   | 'VALIDATION_ERROR'
+  | 'RATE_LIMITED'
   | 'NOT_FOUND';
 
 export class AppError extends Error {
@@ -52,6 +53,14 @@ export const Errors = {
     new AppError(404, 'NOT_FOUND', en, ar),
   validation: (en: string, ar: string, details: Record<string, unknown> = {}) =>
     new AppError(400, 'VALIDATION_ERROR', en, ar, details),
+  rateLimited: (retryAfterSeconds: number) =>
+    new AppError(
+      429,
+      'RATE_LIMITED',
+      'Too many attempts. Please wait and try again.',
+      'محاولات كثيرة جدًا. يرجى الانتظار ثم المحاولة مرة أخرى.',
+      { retryAfterSeconds }
+    ),
   conflictOpenAlert: (en: string, ar: string, details: Record<string, unknown> = {}) =>
     new AppError(409, 'CONFLICT_OPEN_ALERT', en, ar, details),
   conflictAlreadyClaimed: (en: string, ar: string, details: Record<string, unknown> = {}) =>

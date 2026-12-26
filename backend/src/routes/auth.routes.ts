@@ -2,10 +2,23 @@ import type { FastifyInstance } from 'fastify';
 import { verifyPassword } from '../crypto/password.ts';
 import { clearSessionCookie, setSessionCookie, signSessionJwt } from '../auth/jwt.ts';
 import { Errors } from '../http/errors.ts';
+import { resolveClientIp } from '../http/client-ip.ts';
+import type { FailureRateLimiter } from '../http/rate-limit.ts';
 import type { AppContext } from '../context.ts';
 
-export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext): void {
+export function registerAuthRoutes(
+  app: FastifyInstance,
+  ctx: AppContext,
+  loginRateLimiter: FailureRateLimiter
+): void {
   app.post('/api/v1/auth/login', async (request, reply) => {
+    const clientIp = resolveClientIp(request);
+    const limit = loginRateLimiter.check(clientIp);
+    if (!limit.allowed) {
+      reply.header('Retry-After', String(limit.retryAfterSeconds));
+      throw Errors.rateLimited(limit.retryAfterSeconds);
+    }
+
     const body = (request.body ?? {}) as { username?: string; password?: string };
     const username = (body.username ?? '').trim();
     const password = body.password ?? '';
@@ -27,6 +40,7 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext): void 
     } | undefined;
 
     if (!row || row.is_active !== 1 || !verifyPassword(password, row.password_hash)) {
+      loginRateLimiter.recordFailure(clientIp);
       ctx.auditService.log({
         actorUserId: row?.id ?? null,
         actorRole: row?.role ?? null,
@@ -41,6 +55,7 @@ export function registerAuthRoutes(app: FastifyInstance, ctx: AppContext): void 
       throw Errors.unauthorized('Invalid username or password', 'اسم المستخدم أو كلمة المرور غير صحيحة');
     }
 
+    loginRateLimiter.reset(clientIp);
     const token = signSessionJwt(
       { sub: row.id, username: row.username, role: row.role, hotelId: row.hotel_id },
       ctx.config.jwtSecret

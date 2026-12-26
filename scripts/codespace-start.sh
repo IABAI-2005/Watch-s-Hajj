@@ -12,11 +12,17 @@ HOST=0.0.0.0
 NODE_ENV=development
 DB_PATH=data/demo/spw-demo.sqlite
 MAP_DATA_DIR=data/map
+DEMO_PASSWORD=$(openssl rand -hex 24)
 JWT_SECRET=$(openssl rand -hex 32)
 FIELD_ENC_KEY_BASE64=$(openssl rand -base64 32)
 GEMINI_API_KEY=REPLACE_WITH_GEMINI_API_KEY
 GEMINI_MODEL=gemini-3.5-flash-lite
 EOF
+fi
+
+# Existing Codespace .env files created before DEMO_PASSWORD became required.
+if ! grep -q '^DEMO_PASSWORD=' .env; then
+  echo "DEMO_PASSWORD=$(openssl rand -hex 24)" >> .env
 fi
 
 mkdir -p data/demo

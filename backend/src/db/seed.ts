@@ -4,9 +4,8 @@ import { loadConfig } from '../config.ts';
 import { openDatabase, applySchema, withImmediateTransaction, type SqliteDb } from './client.ts';
 import { encryptField } from '../crypto/field-crypto.ts';
 import { hashPassword } from '../crypto/password.ts';
+import { requireDemoPassword } from './demo-password.ts';
 import { seedDatabaseV2 } from './seed-v2.ts';
-
-export const DEMO_PASSWORD = process.env.DEMO_PASSWORD || 'ismail1*';
 
 export const BASE_SIM_MS = Date.UTC(2026, 5, 1, 6, 0, 0);
 
@@ -100,7 +99,7 @@ function makeInitialWatchState(watchId: string, route: WaypointRoute, hasPilgrim
 
 export function seedDatabase(db: SqliteDb, fieldEncKey: Buffer): void {
   const nowIso = new Date().toISOString();
-  const demoPassHash = hashPassword(DEMO_PASSWORD);
+  const demoPassHash = hashPassword(requireDemoPassword());
 
   withImmediateTransaction(db, () => {
     // 1. Simulation clock state (id = 1)

@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { signInWithDemoPassword } from './demo-auth';
 
 async function issueAccessCodeForAssignedWatch(page: import('@playwright/test').Page): Promise<{
   watchId: string;
@@ -7,7 +8,7 @@ async function issueAccessCodeForAssignedWatch(page: import('@playwright/test').
   await page.goto('/');
   await page.getByTestId('demo-account-disclosure').locator('summary').click();
   await page.getByRole('button', { name: /OPS — Ministry Operations Room/i }).click();
-  await page.getByRole('button', { name: /Sign In/i }).click();
+  await signInWithDemoPassword(page);
   await expect(page.getByTestId('sim-clock-bar')).toBeVisible();
 
   const issued = await page.evaluate(async () => {
@@ -137,7 +138,7 @@ test('Feature 003 Phase 1: revoked session preserves unsent outbox events (never
   await adminPage.goto('/');
   await adminPage.getByTestId('demo-account-disclosure').locator('summary').click();
   await adminPage.getByRole('button', { name: /OPS — Ministry Operations Room/i }).click();
-  await adminPage.getByRole('button', { name: /Sign In/i }).click();
+  await signInWithDemoPassword(adminPage);
   await expect(adminPage.getByTestId('sim-clock-bar')).toBeVisible();
   const revokeStatus = await adminPage.evaluate(async (id) => {
     const res = await fetch(`/api/v1/watches/${id}/access-code/revoke`, {

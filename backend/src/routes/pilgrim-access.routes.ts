@@ -1,6 +1,8 @@
 import type { FastifyInstance } from 'fastify';
 import { clearWatchSessionCookie, setWatchSessionCookie, signWatchSessionJwt } from '../auth/jwt.ts';
 import { Errors } from '../http/errors.ts';
+import { resolveClientIp } from '../http/client-ip.ts';
+import type { FailureRateLimiter } from '../http/rate-limit.ts';
 import type { AppContext } from '../context.ts';
 import type { WatchAccessService } from '../services/watch-access.service.ts';
 
@@ -13,18 +15,28 @@ import type { WatchAccessService } from '../services/watch-access.service.ts';
 export function registerPilgrimAccessRoutes(
   app: FastifyInstance,
   ctx: AppContext,
-  watchAccessService: WatchAccessService
+  watchAccessService: WatchAccessService,
+  sessionRateLimiter: FailureRateLimiter
 ): void {
   app.post('/api/v1/pilgrim/session', async (request, reply) => {
+    const clientIp = resolveClientIp(request);
+    const limit = sessionRateLimiter.check(clientIp);
+    if (!limit.allowed) {
+      reply.header('Retry-After', String(limit.retryAfterSeconds));
+      throw Errors.rateLimited(limit.retryAfterSeconds);
+    }
+
     const body = (request.body ?? {}) as { code?: unknown };
     const now = ctx.clockService.nowMs();
     const redeemed = watchAccessService.redeemCode(body.code, now);
     if (!redeemed) {
+      sessionRateLimiter.recordFailure(clientIp);
       throw Errors.unauthorized(
         'Invalid or expired watch access code',
         'رمز دخول الساعة غير صالح أو منتهي الصلاحية'
       );
     }
+    sessionRateLimiter.reset(clientIp);
     const ttlSeconds = watchAccessService.getSessionTtlSeconds(redeemed.watchId);
     const token = signWatchSessionJwt(redeemed.watchId, redeemed.codeId, ctx.config.jwtSecret, ttlSeconds);
     setWatchSessionCookie(reply, token, ttlSeconds);

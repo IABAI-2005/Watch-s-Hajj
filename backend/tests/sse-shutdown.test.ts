@@ -3,7 +3,8 @@ import crypto from 'node:crypto';
 import type { ServerResponse } from 'node:http';
 import { describe, expect, it, vi } from 'vitest';
 import type { AppConfig } from '../src/config.ts';
-import { DEMO_PASSWORD, seedDatabase } from '../src/db/seed.ts';
+import { seedDatabase } from '../src/db/seed.ts';
+import { requireDemoPassword } from '../src/db/demo-password.ts';
 import { buildApp } from '../src/server.ts';
 import { SseBroadcaster } from '../src/services/sse.ts';
 
@@ -145,7 +146,7 @@ describe('Server graceful shutdown with live SSE /api/v1/stream (Slice 2)', () =
     if (!addr || typeof addr === 'string') {
       throw new Error('Expected TCP address');
     }
-    const cookie = await httpLogin(addr.port, 'ops', DEMO_PASSWORD);
+    const cookie = await httpLogin(addr.port, 'ops', requireDemoPassword());
 
     let streamEnded = false;
     let firstChunk = '';

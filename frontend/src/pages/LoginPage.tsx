@@ -3,7 +3,12 @@ import { useTranslation } from 'react-i18next';
 import { Activity, Building2, Moon, Shield, Sun, Watch } from 'lucide-react';
 import { apiFetch, type AuthUser } from '../api/client.ts';
 import { withBase } from '../basePath.ts';
+import { STATIC_DEMO_MODE } from '../api/mode.ts';
 import { LocaleSwitcher } from '../components/LocaleSwitcher.tsx';
+
+// Fake-only credential for the browser-only GitHub Pages demo. Vite folds this
+// to an empty string in full-stack builds, so the real app never prefills a password.
+const STATIC_FAKE_PASSWORD = import.meta.env.VITE_STATIC_DEMO === '1' ? 'pages-fake-demo-only' : '';
 
 const DEMO_ACCOUNTS = [
   { username: 'ops', code: 'OPS', roleKey: 'operations_room_operator', detailKey: 'login.demo.operations', labelKey: 'login.demo.account.ops', previewKey: 'operations', storyImage: '/images/masjid-al-haram-night.jpg', image: '/images/mina-tents.jpg', icon: Shield },
@@ -25,7 +30,7 @@ const WORKFLOW = [
 export function LoginPage({ onLogin, theme, onToggleTheme }: { onLogin: (user: AuthUser) => void; theme: 'light' | 'dark'; onToggleTheme: () => void }) {
   const { t } = useTranslation();
   const [username, setUsername] = useState('ops');
-  const [password, setPassword] = useState('ismail1*');
+  const [password, setPassword] = useState(STATIC_FAKE_PASSWORD);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const selectedDemo = DEMO_ACCOUNTS.find((account) => account.username === username) ?? DEMO_ACCOUNTS[0];
@@ -139,12 +144,17 @@ export function LoginPage({ onLogin, theme, onToggleTheme }: { onLogin: (user: A
             <span className="demo-account-count" aria-label={`${DEMO_ACCOUNTS.length}`}>{DEMO_ACCOUNTS.length}</span>
           </summary>
           <p className="demo-account-hint">{t('login.demoHint')}</p>
+          {STATIC_DEMO_MODE && (
+            <p className="demo-account-hint" data-testid="static-fake-password">
+              {t('login.staticFakeHint')}
+            </p>
+          )}
           <div className="demo-account-list">
             {DEMO_ACCOUNTS.map(({ username: account, code, roleKey, detailKey, labelKey, icon: Icon }) => (
               <button
                 key={account}
                 type="button"
-              onClick={() => { setUsername(account); setPassword('ismail1*'); setError(null); }}
+                onClick={() => { setUsername(account); if (STATIC_DEMO_MODE) setPassword(STATIC_FAKE_PASSWORD); setError(null); }}
                 className={`demo-account ${username === account ? 'is-selected' : ''}`}
                 aria-label={t(labelKey)}
               >
