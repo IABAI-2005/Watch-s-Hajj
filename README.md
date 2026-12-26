@@ -70,3 +70,7 @@ npm run test:e2e
 ```
 
 Additional feature 002 browser coverage: `npm run test:e2e:002`.
+
+Feature 003 offline watch coverage: `npm run test:e2e:003` (offline reload, outbox replay, watch face/day view/help/audio, hotel route/package/handover/wipe, and zero-public-host network audit). Each E2E script resets the isolated demo database (`data/demo/spw-demo.sqlite`) before running and starts its own server on port `3100`.
+
+See `WATCH-MODE.md` for the offline watch capability/transport matrix, `ARCHITECTURE.md` for the local-gateway/store-and-forward topology, and `data/PRE-DEMO-GATES.md` for the five external gates that remain OPEN.
