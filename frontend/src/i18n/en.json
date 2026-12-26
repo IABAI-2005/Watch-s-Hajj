@@ -681,5 +681,33 @@
     "trackReplayEmpty": "No local track points stored on this device.",
     "trackReplayDeniedTitle": "Access Denied — Track Replay Restricted",
     "trackReplayDeniedBody": "HIS is not permitted to view location tracks or ritual history (D-020, D-043)."
+  },
+  "watchLink": {
+    "title": "Generate watch link",
+    "subtitle": "Show the full pilgrim phone link once, copy it, or display its QR. The server stores only a hash of the code.",
+    "staticUnavailable": "Watch-link generation needs the real backend. The static GitHub Pages demo is browser-only and cannot open real watch sessions.",
+    "chooseWatch": "Watch",
+    "noAssignedWatches": "No assigned watches are available for link generation.",
+    "checking": "Checking link status…",
+    "statusError": "Could not load watch-link status.",
+    "issueError": "Could not generate the watch link.",
+    "revokeError": "Could not revoke the watch link.",
+    "activeStatus": "Active link",
+    "issuedAt": "Issued {{time}}",
+    "linkHiddenNote": "The full link and QR are shown only once at generation.",
+    "noActiveLink": "No active watch link for this watch.",
+    "fullLink": "Full watch link (share with the pilgrim)",
+    "copy": "Copy link",
+    "copied": "Copied",
+    "copyError": "Could not copy automatically. Select the link and copy it manually.",
+    "shownOnce": "Visible now only. If you leave or reload this page, you must generate a new link.",
+    "qrAlt": "QR code for the watch link",
+    "qrLocalNote": "QR generated locally in your browser (no external service).",
+    "generate": "Generate watch link",
+    "generating": "Working…",
+    "regenerate": "Regenerate link",
+    "revoke": "Revoke link",
+    "confirmRegenerate": "Regenerate the watch link? The previous link and every session using it will stop working immediately.",
+    "confirmRevoke": "Revoke the active watch link? The pilgrim session will end immediately."
   }
 }

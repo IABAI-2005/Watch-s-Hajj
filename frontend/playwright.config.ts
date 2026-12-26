@@ -27,6 +27,7 @@ export default defineConfig({
     env: {
       DB_PATH: 'data/demo/spw-demo.sqlite',
       MAP_DATA_DIR: 'data/map',
+      PUBLIC_BASE_URL: '',
       PORT: e2ePort
     },
     url: `${baseURL}/api/v1/health`,

@@ -9,7 +9,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run --config vitest.config.ts",
     "preview": "vite preview",
-    "test:e2e": "npm --prefix .. run db:reset:demo && playwright test e2e/phase1.spec.ts e2e/role-smoke.spec.ts",
+    "test:e2e": "npm --prefix .. run db:reset:demo && playwright test e2e/phase1.spec.ts e2e/role-smoke.spec.ts e2e/watch-link.spec.ts",
     "test:e2e:002": "npm --prefix .. run db:reset:demo && playwright test e2e/feature002-watch.spec.ts e2e/feature002-e2e.spec.ts",
     "test:e2e:003": "npm --prefix .. run db:reset:demo && playwright test e2e/phase1-watch-offline.spec.ts e2e/phase2-watch-guidance.spec.ts e2e/phase3-hotel-handover-wipe.spec.ts e2e/watch-offline-network-audit.spec.ts",
     "test:e2e:map-gate": "npm --prefix .. run db:reset:demo && playwright test e2e/map-gate.spec.ts"
@@ -19,10 +19,12 @@
     "@fontsource/inter": "^5.1.1",
     "@fontsource/noto-sans-arabic": "^5.1.1",
     "@spw/watch-core": "0.1.0",
+    "@types/qrcode": "^1.5.6",
     "i18next": "^24.2.2",
     "lucide-react": "^0.475.0",
     "maplibre-gl": "^5.1.0",
     "pmtiles": "^4.2.1",
+    "qrcode": "^1.5.4",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "react-i18next": "^15.4.0"

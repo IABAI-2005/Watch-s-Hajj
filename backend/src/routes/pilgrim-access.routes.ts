@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { clearWatchSessionCookie, setWatchSessionCookie, signWatchSessionJwt } from '../auth/jwt.ts';
 import { Errors } from '../http/errors.ts';
 import { resolveClientIp } from '../http/client-ip.ts';
+import { resolveRequestOrigin } from '../http/request-origin.ts';
 import type { FailureRateLimiter } from '../http/rate-limit.ts';
 import type { AppContext } from '../context.ts';
 import type { WatchAccessService } from '../services/watch-access.service.ts';
@@ -60,7 +61,8 @@ export function registerPilgrimAccessRoutes(
   app.post('/api/v1/watches/:id/access-code', async (request) => {
     const user = ctx.requireAuth(request);
     const { id } = request.params as { id: string };
-    return watchAccessService.issueCode(id, user, ctx.clockService.nowMs());
+    const baseUrl = ctx.config.publicBaseUrl || resolveRequestOrigin(request);
+    return watchAccessService.issueCode(id, user, ctx.clockService.nowMs(), baseUrl);
   });
 
   app.post('/api/v1/watches/:id/access-code/revoke', async (request) => {

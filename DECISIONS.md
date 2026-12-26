@@ -633,6 +633,19 @@ This file records **confirmed decisions only**, each with its reasoning and date
 - **Never:** Never commit `.env`, print/log the password, or reuse the old committed password.
 - **Reasoning:** Removes a publicly known default credential from the real backend without breaking the clearly fake static demo, while limiting online guessing against the public login and watch-session endpoints.
 
+### D-058 — Part 2: Full Watch Link Generation, Local QR & Status/Revoke/Regenerate
+- **Date:** 2026-12-26
+- **Status:** **Approved (implementation, 2026-12-26)**
+- **Dependencies:** `D-052`, `D-054`, `D-057`
+- **Decision:**
+  - **Link Origin:** `POST /api/v1/watches/:id/access-code` now also returns `url` = `PUBLIC_BASE_URL` (optional, validated http/https, trailing slash stripped) + `/p/<code>`, falling back to the current request `Origin` header or request `Host` when `PUBLIC_BASE_URL` is unset. `.env.example` documents `PUBLIC_BASE_URL`; Playwright forces it empty so E2E exercises the current-origin fallback.
+  - **Hash-Only Storage & One-Time Display:** The database continues to store only SHA-256(`code`). The raw code and full link are returned only in the issue/regenerate response. The UI shows the full link, Copy button, and a locally generated QR (bundled `qrcode` package, no external service) only at generation; status checks and later visits show issued-at metadata only. Revoke and Regenerate ask for confirmation.
+  - **Visibility:** The Watch Link panel appears only for `operations_room_operator`, `system_admin`, and `hotel_inventory_staff` (same hotel; backend already enforces same-hotel and returns watch lists scoped to the hotel). It is rendered on the Handover screen (for the selected watch) and on the Hotel dashboard inventory tab; `hotel_operations_staff`, `group_supervisor`, and `ministry_viewer` never see it and receive `403` from the API.
+  - **Static Demo:** The static GitHub Pages fake backend shows an honest note that watch-link generation requires the real backend instead of calling missing endpoints.
+  - **E2E Evidence:** `frontend/e2e/watch-link.spec.ts` covers OPS minting on Handover, full link/copy/local QR at generation, clean-context `/p/<code>` and reload, reload hiding the link again, regenerate invalidating the old code and session, revoke ending access, and role/HIS-hotel visibility; added to the default `npm run test:e2e` suite.
+- **Never:** Never show a stored/old link again from status, and never generate QR codes through a third-party network service.
+- **Reasoning:** Gives staff a shareable public link and scannable QR without storing raw access codes or leaking them on later page loads.
+
 ---
 
 ## Requirements Traceability to `IDEA.docx` (Active, Superseded & Deferred)

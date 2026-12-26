@@ -10,6 +10,7 @@ import { NotificationLogPanel, type NotificationItem } from '../components/Notif
 import { OfflineMapView } from '../components/OfflineMapView.tsx';
 import { JourneyProvisioningPanel } from '../components/JourneyProvisioningPanel.tsx';
 import { JourneyAlertQueue, type JourneyAlertItem } from '../components/JourneyAlertQueue.tsx';
+import { WatchLinkPanel, canGenerateWatchLink } from '../components/WatchLinkPanel.tsx';
 import {
   HotelRouteEditor,
   type HotelPackageSummary,
@@ -209,6 +210,7 @@ export function HotelDashboard({ user }: { user: AuthUser }) {
       {tab === 'inventory' && (
         <div className="space-y-4">
           <LifecycleTable watches={watches} guests={guests} canManage={isInventory} onChanged={() => void load()} />
+          {canGenerateWatchLink(user) && <WatchLinkPanel user={user} watches={watches} />}
           {isInventory && (
             <JourneyProvisioningPanel watches={watches} guests={guests} onProvisioned={() => void load()} />
           )}

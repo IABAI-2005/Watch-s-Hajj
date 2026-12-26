@@ -14,6 +14,8 @@ export interface AppConfig {
   geminiApiKey?: string | null;
   /** Optional Gemini model name (defaults to a currently available Flash-Lite model). */
   geminiModel?: string;
+  /** Optional public HTTPS/HTTP origin used when generating full watch links (for example a Tailscale Funnel URL). */
+  publicBaseUrl?: string | null;
 }
 
 function loadDotEnvIfPresent(rootDir: string): void {
@@ -61,6 +63,8 @@ export function loadConfig(repoRoot?: string): AppConfig {
   const geminiApiKey =
     rawGeminiKey && !rawGeminiKey.startsWith('REPLACE_WITH_') ? rawGeminiKey : null;
 
+  const publicBaseUrl = normalizePublicBaseUrl(process.env.PUBLIC_BASE_URL);
+
   return {
     port: Number(process.env.PORT || 3000),
     host: process.env.HOST || '127.0.0.1',
@@ -70,6 +74,26 @@ export function loadConfig(repoRoot?: string): AppConfig {
     jwtSecret,
     fieldEncKey,
     geminiApiKey,
-    geminiModel: process.env.GEMINI_MODEL?.trim() || 'gemini-3.5-flash-lite'
+    geminiModel: process.env.GEMINI_MODEL?.trim() || 'gemini-3.5-flash-lite',
+    publicBaseUrl
   };
+}
+
+/** Validate PUBLIC_BASE_URL (optional). Returns a trailing-slash-free origin + optional base path, or null. */
+export function normalizePublicBaseUrl(raw: string | undefined | null): string | null {
+  const value = raw?.trim();
+  if (!value || value.startsWith('REPLACE_WITH_')) return null;
+  let parsed: URL;
+  try {
+    parsed = new URL(value);
+  } catch {
+    throw new Error('PUBLIC_BASE_URL must be a valid absolute http(s) URL');
+  }
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+    throw new Error('PUBLIC_BASE_URL must use http or https');
+  }
+  if (parsed.search || parsed.hash) {
+    throw new Error('PUBLIC_BASE_URL must not include a query string or hash');
+  }
+  return `${parsed.origin}${parsed.pathname}`.replace(/\/+$/, '');
 }

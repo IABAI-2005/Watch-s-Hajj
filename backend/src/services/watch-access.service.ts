@@ -68,7 +68,7 @@ export class WatchAccessService {
     return Number(res.changes);
   }
 
-  issueCode(watchId: string, user: AuthUser, simNowMs: number) {
+  issueCode(watchId: string, user: AuthUser, simNowMs: number, baseUrl?: string | null) {
     requireRole(
       user,
       ['operations_room_operator', 'system_admin', 'hotel_inventory_staff'],
@@ -121,11 +121,14 @@ export class WatchAccessService {
       metadata: { codeId, regenerated: revoked > 0 }
     });
 
+    const path = `/p/${code}`;
+    const normalizedBase = baseUrl?.trim().replace(/\/+$/, '');
     return {
       watchId,
       codeId,
       code,
-      path: `/p/${code}`,
+      path,
+      url: normalizedBase ? `${normalizedBase}${path}` : path,
       issuedAtWall: nowIso,
       // The raw code is intentionally returned only in this response; the database stores its hash.
       note: 'Shown once. Regenerating the code immediately revokes earlier codes and sessions.'

@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { CheckCircle2, ClipboardCheck, ShieldAlert, Trash2, Volume2 } from 'lucide-react';
 import { apiFetch, ApiError, type AuthUser } from '../api/client.ts';
 import { WatchStaffTrackReplay } from '../components/watch/WatchStaffTrackReplay.tsx';
+import { WatchLinkPanel, canGenerateWatchLink } from '../components/WatchLinkPanel.tsx';
 import { createBrowserAudioAdapter } from '../watch/adapters/audio.adapter.ts';
 import { createBrowserStorageAdapter } from '../watch/adapters/storage.adapter.ts';
 import { createBrowserTransportAdapter } from '../watch/adapters/transport.adapter.ts';
@@ -244,6 +245,10 @@ export function HandoverScreen({ user }: { user: AuthUser }) {
         </label>
         <p className="text-[11px] text-slate-500">{t('handover.readinessOnlyNote')}</p>
       </section>
+
+      {canGenerateWatchLink(user) && (
+        <WatchLinkPanel user={user} watches={watches} watchId={selectedWatchId} />
+      )}
 
       {/* Handover 4-point checklist */}
       <section className="rounded-xl border border-slate-200 bg-white p-4 space-y-3">
